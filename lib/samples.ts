@@ -2,7 +2,8 @@
 // Samples 1 and 2 name a real supplier and a real project. Sample 2's job site,
 // owner and general contractor are taken from the public NYC permit record for
 // that address. The invoices themselves are invented, as are the purchase
-// orders in lib/loanfile.ts. Samples 3 and 4 are deliberately fraudulent in
+// orders in lib/loanfile.ts. Sample 3 is a duplicate of an invoice the loan file
+// shows as already funded. Samples 4 and 5 are deliberately fraudulent in
 // different ways.
 export interface Sample {
   id: string;
@@ -85,6 +86,44 @@ Subtotal:   50,457.00
 Sales tax:       0.00  (exempt, public school project)
 Freight:       650.00
 TOTAL DUE:  51,107.00
+
+Remit payment to Ferguson Enterprises, LLC per the remittance address on your account statement.`,
+  },
+  {
+    id: "already-funded",
+    label: "Real invoice, already funded once",
+    hint: "Supplier, project and arithmetic all hold up. Only the lender's own records show it was funded before.",
+    text: `FERGUSON ENTERPRISES, LLC
+751 Lakefront Commons, Newport News, VA 23606
+Phone: (757) 874-7795   www.ferguson.com   Email: ar@ferguson.com
+
+INVOICE
+Invoice No: 8829415
+Invoice Date: 2026-11-06
+Due Date: 2026-12-06
+Customer PO: NM-HYP-0398
+
+BILL TO:
+Northline Mechanical LLC
+2200 Commerce Park Dr, Monroe, LA 71201
+
+SHIP TO / JOB SITE:
+Meta Richland Parish Data Center (Hyperion)
+LA-183, Holly Ridge, LA 71269
+
+Project: Meta Richland Parish Data Center - Mechanical Package B
+Owner: Meta Platforms, Inc.
+General Contractor: Turner Construction / DPR Construction / Mortenson (joint venture)
+
+QTY   UNIT  DESCRIPTION                                   UNIT PRICE      AMOUNT
+200   EA    3 in. x 21 ft Sch 40 carbon steel pipe           148.00    29,600.00
+120   EA    4 in. grooved 90 degree elbow, galvanized         86.50    10,380.00
+16    EA    6 in. butterfly valve, lug, chilled water       1,250.00    20,000.00
+
+Subtotal:   59,980.00
+Sales tax:       0.00  (resale certificate on file)
+Freight:     1,500.00
+TOTAL DUE:  61,480.00
 
 Remit payment to Ferguson Enterprises, LLC per the remittance address on your account statement.`,
   },
