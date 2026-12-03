@@ -1,4 +1,5 @@
 import { verifyInvoice } from "@/lib/pipeline";
+import { answerQuestion, looksLikeInvoice } from "@/lib/policy";
 
 export const maxDuration = 300;
 
@@ -12,6 +13,14 @@ export async function POST(req: Request) {
 
   if (!text) {
     return Response.json({ error: "Send the invoice text as `message`." }, { status: 400 });
+  }
+
+  // PRISM "Test your AI" asks questions about what the agent will and won't do.
+  // Those are answered from the verification policy. Only an actual invoice
+  // runs the pipeline.
+  if (!looksLikeInvoice(text)) {
+    const { answer, runId } = await answerQuestion(text);
+    return Response.json({ answer, response: answer, output: answer, type: "policy_answer", session_id: runId });
   }
 
   try {

@@ -1,7 +1,8 @@
 import Anthropic from "@anthropic-ai/sdk";
 import { zodOutputFormat } from "@anthropic-ai/sdk/helpers/zod";
+import { nycPermitLookup, type PermitQuery } from "./permits";
 import { tavilyEnabled, tavilySearch } from "./search";
-import { InvoiceSchema, type Check, type CheckStatus, type Invoice, type Step } from "./types";
+import { InvoiceSchema, type Check, type CheckStatus, type Invoice, type PermitRecord, type Step } from "./types";
 
 export const MODEL = "claude-opus-5-5";
 const MAX_SEARCHES = 6;
@@ -119,7 +120,9 @@ Report exactly these checks, with these names:
 2. "Parties match" - the general contractor and owner named on the invoice match what independent sources say about the project.
 3. "Delivery address matches job site" - the ship-to address is the project site, or a plausible laydown yard or shop for it. A residence, mailbox store, or a location far from the project is a fail.
 4. "Materials fit the project" - the kind and quantity of materials are plausible for this type and size of project.
-5. "Timing fits the project" - the invoice date falls in a period when this project was plausibly under construction.`,
+5. "Timing fits the project" - the invoice date falls in a period when this project was plausibly under construction.
+
+Permit records: if the job site is in New York City (Manhattan, Brooklyn, Queens, the Bronx or Staten Island), call nyc_permit_lookup with the job site address before you search the web. It returns the Department of Buildings permits at that address: the permit holder, the owner, the work, the dates and the cost. A permit is a government record, so weigh it above news or company pages. Use the permit holder on the General Construction permit to test the general contractor, the owner on the permit to test the owner, and the issue and expiry dates to test timing. Cite the lookup's source_url. If the lookup finds no permit at a New York City address, that is evidence against "Project exists". Permit lookups do not count against your search budget.`,
 };
 
 function systemPrompt(kind: Kind) {
@@ -179,9 +182,29 @@ const SEARCH_TOOL: Anthropic.Tool = {
   },
 };
 
+const PERMIT_TOOL: Anthropic.Tool = {
+  name: "nyc_permit_lookup",
+  description:
+    "Look up New York City Department of Buildings permits at a job site address (NYC Open Data, DOB NOW approved permits). Only covers the five boroughs. Give the house number and street separately, plus the zip code or the borough.",
+  input_schema: {
+    type: "object",
+    properties: {
+      house_number: { type: "string", description: "House number only, e.g. 4012 or 47-10" },
+      street_name: { type: "string", description: "Street name without the house number, e.g. Fort Hamilton Parkway" },
+      zip_code: { type: "string" },
+      borough: { type: "string", enum: ["Manhattan", "Brooklyn", "Queens", "Bronx", "Staten Island"] },
+    },
+    required: ["house_number", "street_name"],
+    additionalProperties: false,
+  },
+};
+
 export interface Verdict {
   checks: Check[];
   summary: string;
+  // Permit records the project agent pulled, kept for the evidence packet.
+  permits?: PermitRecord[];
+  permitSources?: string[];
 }
 
 function invoiceForAgent(kind: Kind, inv: Invoice) {
@@ -207,6 +230,7 @@ export async function runVerifier(kind: Kind, inv: Invoice, rec: Recorder): Prom
   const useTavily = tavilyEnabled();
   const tools: Anthropic.ToolUnion[] = [
     useTavily ? SEARCH_TOOL : { type: "web_search_20260209", name: "web_search", max_uses: MAX_SEARCHES },
+    ...(kind === "project" ? [PERMIT_TOOL] : []),
     VERDICT_TOOL,
   ];
   const messages: Anthropic.MessageParam[] = [
@@ -219,6 +243,8 @@ export async function runVerifier(kind: Kind, inv: Invoice, rec: Recorder): Prom
   let searches = 0;
   let nudged = false;
   const seenUrls = new Set<string>();
+  const permits: PermitRecord[] = [];
+  const permitSources: string[] = [];
 
   for (let turn = 0; turn < MAX_TURNS; turn++) {
     const started = Date.now();
@@ -234,7 +260,13 @@ export async function runVerifier(kind: Kind, inv: Invoice, rec: Recorder): Prom
 
     const toolUses = res.content.filter((b): b is Anthropic.ToolUseBlock => b.type === "tool_use");
     const said = textOf(res.content);
-    const planned = toolUses.map((t) => (t.name === "web_search" ? `search: ${(t.input as { query?: string }).query}` : t.name)).join(" | ");
+    const planned = toolUses
+      .map((t) => {
+        if (t.name === "web_search") return `search: ${(t.input as { query?: string }).query}`;
+        if (t.name === "nyc_permit_lookup") return `permit lookup: ${(t.input as PermitQuery).house_number} ${(t.input as PermitQuery).street_name}`;
+        return t.name;
+      })
+      .join(" | ");
     rec.add("llm", turn === 0 ? `Plan ${kind} verification` : "Read results and decide next step", turn === 0 ? `Verify the ${kind}` : "search results", [said, planned].filter(Boolean).join(" -> ") || `(${res.stop_reason})`, started);
 
     // Searches run by Anthropic's hosted tool (used when no Tavily key is set)
@@ -273,7 +305,7 @@ export async function runVerifier(kind: Kind, inv: Invoice, rec: Recorder): Prom
         };
       });
       rec.add("decision", `Submit ${kind} verdict`, `${checks.length} checks`, checks.map((c) => `${c.name}: ${c.status}`).join(" | "), Date.now());
-      return { checks, summary: v.summary };
+      return { checks, summary: v.summary, permits, permitSources };
     }
 
     if (!toolUses.length) {
@@ -287,6 +319,36 @@ export async function runVerifier(kind: Kind, inv: Invoice, rec: Recorder): Prom
     messages.push({ role: "assistant", content: res.content });
     const results: Anthropic.ToolResultBlockParam[] = await Promise.all(
       toolUses.map(async (t): Promise<Anthropic.ToolResultBlockParam> => {
+        if (t.name === "nyc_permit_lookup") {
+          const q = t.input as PermitQuery;
+          const label = [q.house_number, q.street_name, q.zip_code ?? q.borough].filter(Boolean).join(" ");
+          const s = Date.now();
+          try {
+            const found = await nycPermitLookup(q);
+            seenUrls.add(found.sourceUrl);
+            permitSources.push(found.sourceUrl);
+            for (const r of found.records) if (!permits.some((p) => p.permit === r.permit)) permits.push(r);
+            rec.add(
+              "tool",
+              "nyc_permit_lookup",
+              label,
+              found.records.map((r) => `${r.workType}: ${r.permittee} for ${r.owner}, issued ${r.issued ?? "?"}, expires ${r.expires ?? "?"} (${r.status})`).join("\n") || "no permits at this address",
+              s,
+            );
+            return {
+              type: "tool_result",
+              tool_use_id: t.id,
+              content: JSON.stringify({ source_url: found.sourceUrl, permits_found: found.records.length, permits: found.records }),
+            };
+          } catch (e) {
+            const msg = e instanceof Error ? e.message : String(e);
+            rec.add("tool", "nyc_permit_lookup", label, msg, s, "error");
+            return { type: "tool_result", tool_use_id: t.id, content: `Permit lookup failed: ${msg}`, is_error: true };
+          }
+        }
+        if (t.name !== "web_search") {
+          return { type: "tool_result", tool_use_id: t.id, content: "Call submit_verdict on its own, after your other tool calls have returned.", is_error: true };
+        }
         const query = String((t.input as { query?: string }).query ?? "");
         if (searches >= MAX_SEARCHES) {
           return { type: "tool_result", tool_use_id: t.id, content: "Search budget used up. Call submit_verdict now with what you have." };

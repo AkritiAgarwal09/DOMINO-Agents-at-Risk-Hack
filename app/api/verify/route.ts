@@ -16,7 +16,7 @@ export async function POST(req: Request) {
     async start(controller) {
       const send = (e: StreamEvent) => controller.enqueue(encoder.encode(JSON.stringify(e) + "\n"));
       try {
-        const packet = await verifyInvoice({ text: body.text?.trim() || undefined, file: body.file }, (step) => send({ type: "step", step }));
+        const packet = await verifyInvoice({ text: body.text?.trim() || undefined, file: body.file }, (step) => send({ type: "step", step }), send);
         send({ type: "packet", packet });
       } catch (e) {
         send({ type: "error", message: e instanceof Error ? e.message : String(e) });

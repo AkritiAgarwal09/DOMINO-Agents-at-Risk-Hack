@@ -14,7 +14,7 @@ const geistMono = Geist_Mono({
 
 export const metadata: Metadata = {
   title: "Invoice Verifier",
-  description: "Verifies subcontractor materials invoices before funding",
+  description: "Fraud signals for construction materials invoices, before a lender funds them or an insurer pays out on them",
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {

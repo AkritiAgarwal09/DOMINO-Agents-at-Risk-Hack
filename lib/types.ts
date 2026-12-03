@@ -43,7 +43,10 @@ export const InvoiceSchema = z.object({
 export type Invoice = z.infer<typeof InvoiceSchema>;
 
 export type CheckStatus = "pass" | "flag" | "fail" | "unknown";
-export type CheckGroup = "document" | "supplier" | "project";
+// Points each check status adds to the risk score. Shared by the decision rules
+// and the live score in the UI.
+export const RISK_WEIGHT: Record<CheckStatus, number> = { pass: 0, unknown: 8, flag: 15, fail: 35 };
+export type CheckGroup = "document" | "loan_file" | "supplier" | "project";
 
 export interface Check {
   group: CheckGroup;
@@ -51,6 +54,31 @@ export interface Check {
   status: CheckStatus;
   finding: string;
   sources: string[];
+}
+
+// A permit from a public register, as pulled by the project agent.
+export interface PermitRecord {
+  permit: string;
+  jobFiling: string;
+  address: string;
+  workType: string;
+  permittee: string;
+  owner: string;
+  status: string;
+  issued: string | null;
+  expires: string | null;
+  estimatedCost: number | null;
+  description: string;
+}
+
+// What the lender's loan file holds for the purchase order on the invoice.
+export interface LoanFileMatch {
+  loanId: string;
+  borrower: string;
+  project: string;
+  generalContractor: string;
+  jobSite: string;
+  purchaseOrder: { po: string; supplier: string; amount: number } | null;
 }
 
 export type Decision = "approve" | "review" | "reject";
@@ -75,14 +103,20 @@ export interface Packet {
   riskScore: number;
   decision: Decision;
   memo: string;
-  summaries: { supplier: string; project: string };
+  summaries: { supplier: string; project: string; loanFile: string };
+  // The records the checks were run against, kept with the packet.
+  evidence: { loanFile: LoanFileMatch | null; permits: PermitRecord[]; permitSources: string[] };
   steps: Step[];
   prism: { enabled: boolean; sent: number; errors: string[] };
   durationMs: number;
 }
 
+// "invoice" and "checks" arrive as each stage finishes, so the packet can be
+// shown filling in before the final "packet" event.
 export type StreamEvent =
   | { type: "step"; step: Step }
+  | { type: "invoice"; invoice: Invoice }
+  | { type: "checks"; group: CheckGroup; checks: Check[]; summary: string; evidence?: Partial<Packet["evidence"]> }
   | { type: "status"; message: string }
   | { type: "packet"; packet: Packet }
   | { type: "error"; message: string };

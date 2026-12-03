@@ -1,6 +1,9 @@
 // Demo invoices. The subcontractor "Northline Mechanical" is fictional.
-// Sample 1 names a real supplier and a real, publicly reported project.
-// Samples 2 and 3 are deliberately fraudulent in different ways.
+// Samples 1 and 2 name a real supplier and a real project. Sample 2's job site,
+// owner and general contractor are taken from the public NYC permit record for
+// that address. The invoices themselves are invented, as are the purchase
+// orders in lib/loanfile.ts. Samples 3 and 4 are deliberately fraudulent in
+// different ways.
 export interface Sample {
   id: string;
   label: string;
@@ -44,6 +47,44 @@ Subtotal:   83,391.00
 Sales tax:       0.00  (resale certificate on file)
 Freight:     1,850.00
 TOTAL DUE:  85,241.00
+
+Remit payment to Ferguson Enterprises, LLC per the remittance address on your account statement.`,
+  },
+  {
+    id: "nyc-permit",
+    label: "NYC job with a permit on file",
+    hint: "A Brooklyn school build. The project agent pulls the Department of Buildings permit for the address.",
+    text: `FERGUSON ENTERPRISES, LLC
+751 Lakefront Commons, Newport News, VA 23606
+Phone: (757) 874-7795   www.ferguson.com   Email: ar@ferguson.com
+
+INVOICE
+Invoice No: 8846310
+Invoice Date: 2026-11-19
+Due Date: 2026-12-19
+Customer PO: NM-PS4-0031
+
+BILL TO:
+Northline Mechanical LLC
+2200 Commerce Park Dr, Monroe, LA 71201
+
+SHIP TO / JOB SITE:
+P.S. 4K New School Building
+4012 Fort Hamilton Parkway, Brooklyn, NY 11218
+
+Project: P.S. 4K - new 4-story school building, plumbing
+Owner: NYC School Construction Authority
+General Contractor: Forte Construction Corp
+
+QTY   UNIT  DESCRIPTION                                   UNIT PRICE      AMOUNT
+120   EA    2 in. x 20 ft Type L hard copper tube            186.40    22,368.00
+90    EA    4 in. x 10 ft no-hub cast iron soil pipe         142.50    12,825.00
+48    EA    Floor-mount flushometer water closet             318.00    15,264.00
+
+Subtotal:   50,457.00
+Sales tax:       0.00  (exempt, public school project)
+Freight:       650.00
+TOTAL DUE:  51,107.00
 
 Remit payment to Ferguson Enterprises, LLC per the remittance address on your account statement.`,
   },
