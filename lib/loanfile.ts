@@ -62,11 +62,20 @@ const company = (s: string) =>
     .split(/\s+/)
     .filter((w) => w && !["llc", "inc", "corp", "corporation", "co", "company", "ltd", "lp"].includes(w))
     .join(" ");
-const sameCompany = (a: string, b: string) => {
+// "same" needs the names to be identical once punctuation and LLC/Inc are
+// dropped. A name that only starts the same ("Ferguson Enterprises Holdings")
+// is "close", which a person has to look at: lookalike names are a fraud pattern.
+type NameMatch = "same" | "close" | "different";
+const compareCompany = (a: string, b: string): NameMatch => {
   const x = company(a);
   const y = company(b);
-  return Boolean(x && y) && (x === y || x.startsWith(y + " ") || y.startsWith(x + " "));
+  if (!x || !y) return "different";
+  if (x === y) return "same";
+  return x.startsWith(y + " ") || y.startsWith(x + " ") ? "close" : "different";
 };
+const sameCompany = (a: string, b: string) => compareCompany(a, b) === "same";
+// "INV-0088" and "88" are the same invoice number.
+const invoiceKey = (s: string) => s.toUpperCase().replace(/[^A-Z0-9]/g, "").replace(/^(INVOICE|INV)/, "").replace(/^0+/, "");
 const lastZip = (s: string | null) => s?.match(/\b\d{5}(?=(-\d{4})?\b)/g)?.pop() ?? null;
 
 export function loanFileChecks(inv: Invoice): { checks: Check[]; match: LoanFileMatch | null; summary: string } {
@@ -102,10 +111,13 @@ export function loanFileChecks(inv: Invoice): { checks: Check[]; match: LoanFile
   );
 
   if (order) {
+    const named = compareCompany(supplier, order.supplier);
     checks.push(
-      sameCompany(supplier, order.supplier)
+      named === "same"
         ? check("Supplier matches the purchase order", "pass", `${order.po} was issued to ${order.supplier}.`)
-        : check("Supplier matches the purchase order", "fail", `${order.po} was issued to ${order.supplier}, but this invoice is from ${supplier || "an unnamed supplier"}.`),
+        : named === "close"
+          ? check("Supplier matches the purchase order", "flag", `${order.po} was issued to ${order.supplier}. The invoice is from ${supplier}, which is close but not the same name.`)
+          : check("Supplier matches the purchase order", "fail", `${order.po} was issued to ${order.supplier}, but this invoice is from ${supplier || "an unnamed supplier"}.`),
     );
     if (inv.total == null) {
       checks.push(check("Amount within the purchase order", "unknown", "No invoice total could be read."));
@@ -125,6 +137,16 @@ export function loanFileChecks(inv: Invoice): { checks: Check[]; match: LoanFile
     );
   }
 
+  const billed = inv.bill_to.name ?? "";
+  const borrower = compareCompany(billed, loan.borrower);
+  checks.push(
+    !billed
+      ? check("Billed to the borrower", "unknown", `The invoice names no customer to compare with the borrower on loan ${loan.loanId} (${loan.borrower}).`)
+      : borrower === "same"
+        ? check("Billed to the borrower", "pass", `The invoice is billed to ${loan.borrower}, the borrower on loan ${loan.loanId}.`)
+        : check("Billed to the borrower", borrower === "close" ? "flag" : "fail", `The invoice is billed to ${billed}, but the borrower on loan ${loan.loanId} is ${loan.borrower}.`),
+  );
+
   const shipZip = lastZip(inv.ship_to_address) ?? lastZip(inv.project.address);
   checks.push(
     !shipZip
@@ -134,7 +156,7 @@ export function loanFileChecks(inv: Invoice): { checks: Check[]; match: LoanFile
         : check("Job site matches the loan file", "fail", `Delivery is to zip ${shipZip}, but the funded job site is ${loan.jobSite}.`),
   );
 
-  const dup = inv.invoice_number && loan.funded.some((f) => f.invoice === inv.invoice_number!.trim() && sameCompany(supplier, f.supplier));
+  const dup = inv.invoice_number && loan.funded.some((f) => invoiceKey(f.invoice) === invoiceKey(inv.invoice_number!) && compareCompany(supplier, f.supplier) !== "different");
   checks.push(
     !inv.invoice_number
       ? check("Not already funded", "unknown", "No invoice number to compare with invoices already funded.")

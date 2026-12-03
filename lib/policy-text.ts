@@ -42,10 +42,11 @@ Amounts are allowed to differ by 2 cents or 0.1 percent, whichever is larger, to
 These are also fixed rules run in code. They compare the invoice with the lender's own records: the funded loans, their purchase orders and the invoices already funded. In this demo the loan file is a small set of sample records.
 
 - Purchase order on file: the purchase order number on the invoice is in the register for a funded loan. An order that is not on file is a flag. An invoice with no purchase order number is unknown.
-- Supplier matches the purchase order: the invoice comes from the supplier the order was issued to. A different supplier on a known order is a fail.
+- Supplier matches the purchase order: the invoice comes from the supplier the order was issued to. A different supplier on a known order is a fail. A name that is close but not identical is a flag.
+- Billed to the borrower: the customer on the invoice is the borrower on the loan. A different customer is a fail.
 - Amount within the purchase order: the invoice total is no more than the order amount, with 2 percent allowed. A larger total is a flag.
 - Job site matches the loan file: the delivery zip code is the zip code of the funded job site. A different zip code is a fail.
-- Not already funded: the invoice number is not among the invoices already funded on that loan. A repeat is a fail.
+- Not already funded: the invoice number is not among the invoices already funded on that loan. A repeat is a fail. The demo loan file is fixed, so an invoice checked here is not added to it.
 
 ### Supplier checks
 
