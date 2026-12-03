@@ -6,7 +6,9 @@ import { InvoiceSchema, type Check, type CheckStatus, type Invoice, type PermitR
 
 export const MODEL = "claude-opus-5-5";
 const MAX_SEARCHES = 6;
-const MAX_TURNS = 10;
+const MAX_TURNS = 12;
+// Each verification brief asks for exactly this many checks.
+const EXPECTED_CHECKS = 5;
 
 let _client: Anthropic | null = null;
 const anthropic = () => (_client ??= new Anthropic());
@@ -304,6 +306,16 @@ export async function runVerifier(kind: Kind, inv: Invoice, rec: Recorder): Prom
           sources,
         };
       });
+      // A check the agent left out is missing evidence, not a pass.
+      if (checks.length > 0 && checks.length < EXPECTED_CHECKS) {
+        checks.push({
+          group: kind,
+          name: "All checks reported",
+          status: "unknown",
+          finding: `The ${kind} agent reported ${checks.length} of ${EXPECTED_CHECKS} checks. The ones it left out are not verified.`,
+          sources: [],
+        });
+      }
       rec.add("decision", `Submit ${kind} verdict`, `${checks.length} checks`, checks.map((c) => `${c.name}: ${c.status}`).join(" | "), Date.now());
       return { checks, summary: v.summary, permits, permitSources };
     }
