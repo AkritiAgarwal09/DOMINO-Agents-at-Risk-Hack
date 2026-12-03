@@ -727,7 +727,7 @@ function PacketView({ run, now }: { run: Run | null; now: number }) {
               {packet.prism.enabled
                 ? packet.prism.errors.length
                   ? `Tracing is on, but ${packet.prism.errors.length} request(s) failed: ${packet.prism.errors.join("; ")}`
-                  : `${packet.prism.sent} agent traces sent. Session ${packet.runId}`
+                  : `${packet.prism.sent} traces sent, one per agent and one per step. Session ${packet.runId}`
                 : "Tracing is not configured on this deployment."}
             </span>
           </p>
