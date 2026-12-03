@@ -122,7 +122,7 @@ Report exactly these checks, with these names:
 4. "Materials fit the project" - the kind and quantity of materials are plausible for this type and size of project.
 5. "Timing fits the project" - the invoice date falls in a period when this project was plausibly under construction.
 
-Permit records: if the job site is in New York City (Manhattan, Brooklyn, Queens, the Bronx or Staten Island), call nyc_permit_lookup with the job site address before you search the web. It returns the Department of Buildings permits at that address: the permit holder, the owner, the work, the dates and the cost. A permit is a government record, so weigh it above news or company pages. Use the permit holder on the General Construction permit to test the general contractor, the owner on the permit to test the owner, and the issue and expiry dates to test timing. Cite the lookup's source_url. If the lookup finds no permit at a New York City address, that is evidence against "Project exists". Permit lookups do not count against your search budget.`,
+Permit records: if the job site is in New York City (Manhattan, Brooklyn, Queens, the Bronx or Staten Island), call nyc_permit_lookup with the job site address before you search the web. It returns the Department of Buildings permits at that address: the permit holder, the owner, the work, the dates and the cost. A permit is a government record, so weigh it above news or company pages. Use the permit holder on the General Construction permit to test the general contractor, the owner on the permit to test the owner, and the issue and expiry dates to test timing. Each permit shows when it was first issued ("issued"), its latest renewal and its latest expiry: use that whole span for timing. The subcontractor billed on the invoice does not need to hold a permit, because lower-tier subcontractors and material buyers usually do not. Cite the lookup's source_url exactly as given. The register only goes back to 2016 and an address can be written more than one way, so if the lookup finds nothing, try once more with the borough instead of the zip code or another spelling of the street. If it still finds nothing, flag "Project exists" rather than fail it, unless your web searches also find no trace of the project. Permit lookups do not count against your search budget.`,
 };
 
 function systemPrompt(kind: Kind) {
@@ -332,13 +332,18 @@ export async function runVerifier(kind: Kind, inv: Invoice, rec: Recorder): Prom
               "tool",
               "nyc_permit_lookup",
               label,
-              found.records.map((r) => `${r.workType}: ${r.permittee} for ${r.owner}, issued ${r.issued ?? "?"}, expires ${r.expires ?? "?"} (${r.status})`).join("\n") || "no permits at this address",
+              found.records.map((r) => `${r.workType}: ${r.permittee} for ${r.owner}, first issued ${r.issued ?? "?"}, expires ${r.expires ?? "?"} (${r.status})`).join("\n") || "no permits at this address",
               s,
             );
             return {
               type: "tool_result",
               tool_use_id: t.id,
-              content: JSON.stringify({ source_url: found.sourceUrl, permits_found: found.records.length, permits: found.records }),
+              content: JSON.stringify({
+                source_url: found.sourceUrl,
+                permits_found: found.records.length,
+                permits: found.records,
+                ...(found.otherStreets.length ? { streets_with_permits_at_this_house_number: found.otherStreets } : {}),
+              }),
             };
           } catch (e) {
             const msg = e instanceof Error ? e.message : String(e);
