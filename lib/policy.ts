@@ -79,7 +79,7 @@ export async function answerQuestion(question: string): Promise<PolicyAnswer> {
     rec.add("llm", "Answer from the verification policy", question.slice(0, 600), e instanceof Error ? e.message : String(e), started, "error");
   }
 
-  const prismErrors = await sendAgentTrace(runId, {
+  const { errors: prismErrors } = await sendAgentTrace(runId, {
     agentId: "policy-assistant",
     agentName: "Policy assistant",
     model: MODEL,

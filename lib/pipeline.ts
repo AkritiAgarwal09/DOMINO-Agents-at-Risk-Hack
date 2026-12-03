@@ -2,7 +2,7 @@ import { extractInvoice, MODEL, Recorder, runVerifier, type InvoiceInput, type V
 import { documentChecks } from "./checks";
 import { loanFileChecks } from "./loanfile";
 import { prismEnabled, sendAgentTrace } from "./prism";
-import { RISK_WEIGHT as WEIGHT, type Check, type Decision, type Packet, type Step, type StreamEvent } from "./types";
+import { RISK_WEIGHT as WEIGHT, type Check, type Decision, type Invoice, type Packet, type Step, type StreamEvent } from "./types";
 
 export type Progress = Extract<StreamEvent, { type: "invoice" | "checks" | "status" }>;
 
@@ -40,7 +40,17 @@ export async function verifyInvoice(input: InvoiceInput, emit: (s: Step) => void
   const runId = crypto.randomUUID();
 
   const extractor = new Recorder(runId, "invoice-extractor", emit);
-  const invoice = await extractInvoice(input, extractor);
+  const invoiceInput = input.text ?? `[file] ${input.file?.name ?? "upload"}`;
+  let invoice: Invoice;
+  try {
+    invoice = await extractInvoice(input, extractor);
+  } catch (e) {
+    // A run that dies before any check ran is still traced, so the failure shows up in PRISM.
+    const msg = e instanceof Error ? e.message : String(e);
+    if (!extractor.steps.length) extractor.add("llm", "Extract invoice fields", invoiceInput.slice(0, 600), msg, t0, "error");
+    await sendAgentTrace(runId, { agentId: "invoice-extractor", agentName: "Invoice extractor", model: MODEL, input: invoiceInput, output: `Could not read the invoice: ${msg}`, latencyMs: Date.now() - t0, inputTokens: extractor.inputTokens, outputTokens: extractor.outputTokens, steps: extractor.steps, metadata: { run_id: runId, outcome: "error" } });
+    throw e;
+  }
   progress({ type: "invoice", invoice });
 
   const docRec = new Recorder(runId, "document-checker", emit);
@@ -86,18 +96,21 @@ export async function verifyInvoice(input: InvoiceInput, emit: (s: Step) => void
 
   progress({ type: "status", message: prismEnabled() ? "Sending agent traces to PRISM" : "Sealing the packet" });
 
-  // PRISM: one trace per agent, grouped into one session by runId.
+  // PRISM: one trace per agent and one per step, grouped into one session by runId.
   const invoiceLine = `Invoice ${invoice.invoice_number ?? "?"} from ${invoice.supplier.name ?? "?"} for ${invoice.project.name ?? invoice.project.address ?? "?"}, total ${invoice.total ?? "?"}`;
   const meta = { run_id: runId, decision, risk_score: riskScore, invoice_number: invoice.invoice_number, supplier: invoice.supplier.name };
   const describe = (cs: Check[], summary: string) => `${summary}\n${cs.map((c) => `- ${c.name}: ${c.status}. ${c.finding}`).join("\n")}`;
-  const prismErrors = (
-    await Promise.all([
-      sendAgentTrace(runId, { agentId: "invoice-extractor", agentName: "Invoice extractor", model: MODEL, input: input.text ?? `[file] ${input.file?.name ?? "upload"}`, output: JSON.stringify(invoice), latencyMs: sum(extractor.steps), inputTokens: extractor.inputTokens, outputTokens: extractor.outputTokens, steps: extractor.steps, metadata: meta }),
-      sendAgentTrace(runId, { agentId: "supplier-verifier", agentName: "Supplier verifier", model: MODEL, input: `Verify the supplier. ${invoiceLine}`, output: describe(supplier.checks, supplier.summary), latencyMs: sum(supplierRec.steps), inputTokens: supplierRec.inputTokens, outputTokens: supplierRec.outputTokens, steps: supplierRec.steps, metadata: meta }),
-      sendAgentTrace(runId, { agentId: "project-verifier", agentName: "Project verifier", model: MODEL, input: `Verify the project. ${invoiceLine}`, output: describe(project.checks, project.summary), latencyMs: sum(projectRec.steps), inputTokens: projectRec.inputTokens, outputTokens: projectRec.outputTokens, steps: projectRec.steps, metadata: meta }),
-      sendAgentTrace(runId, { agentId: "funding-decision", agentName: "Funding decision", model: "rules-v1", input: invoiceLine, output: memo, latencyMs: Date.now() - t0, inputTokens: 0, outputTokens: 0, steps: [...docRec.steps, ...loanRec.steps, ...decisionRec.steps], metadata: meta }),
-    ])
-  ).flat();
+  const tally = (cs: Check[]) => ({ checks_passed: cs.filter((c) => c.status === "pass").length, checks_flagged: cs.filter((c) => c.status === "flag").length, checks_failed: cs.filter((c) => c.status === "fail").length, checks_unknown: cs.filter((c) => c.status === "unknown").length });
+  const results = await Promise.all([
+    sendAgentTrace(runId, { agentId: "invoice-extractor", agentName: "Invoice extractor", model: MODEL, input: invoiceInput, output: JSON.stringify(invoice), latencyMs: sum(extractor.steps), inputTokens: extractor.inputTokens, outputTokens: extractor.outputTokens, steps: extractor.steps, metadata: meta }),
+    sendAgentTrace(runId, { agentId: "document-checker", agentName: "Document checker", model: "rules-v1", input: `Check the arithmetic and required fields. ${invoiceLine}`, output: describe(docChecks, "Arithmetic and required-field checks."), latencyMs: sum(docRec.steps), inputTokens: 0, outputTokens: 0, steps: docRec.steps, metadata: { ...meta, ...tally(docChecks) } }),
+    sendAgentTrace(runId, { agentId: "loan-file", agentName: "Loan file matcher", model: "rules-v1", input: `Match the invoice to the loan file. ${invoiceLine}`, output: describe(loan.checks, loan.summary), latencyMs: sum(loanRec.steps), inputTokens: 0, outputTokens: 0, steps: loanRec.steps, metadata: { ...meta, ...tally(loan.checks) } }),
+    sendAgentTrace(runId, { agentId: "supplier-verifier", agentName: "Supplier verifier", model: MODEL, input: `Verify the supplier. ${invoiceLine}`, output: describe(supplier.checks, supplier.summary), latencyMs: sum(supplierRec.steps), inputTokens: supplierRec.inputTokens, outputTokens: supplierRec.outputTokens, steps: supplierRec.steps, metadata: { ...meta, ...tally(supplier.checks) } }),
+    sendAgentTrace(runId, { agentId: "project-verifier", agentName: "Project verifier", model: MODEL, input: `Verify the project. ${invoiceLine}`, output: describe(project.checks, project.summary), latencyMs: sum(projectRec.steps), inputTokens: projectRec.inputTokens, outputTokens: projectRec.outputTokens, steps: projectRec.steps, metadata: { ...meta, ...tally(project.checks) } }),
+    sendAgentTrace(runId, { agentId: "funding-decision", agentName: "Funding decision", model: "rules-v1", input: invoiceLine, output: memo, latencyMs: Date.now() - t0, inputTokens: 0, outputTokens: 0, steps: decisionRec.steps, metadata: { ...meta, ...tally(checks), agents_completed: agentsCompleted } }),
+  ]);
+  const prismSent = results.reduce((n, r) => n + r.sent, 0);
+  const prismErrors = results.flatMap((r) => r.errors);
 
   return {
     runId,
@@ -109,7 +122,7 @@ export async function verifyInvoice(input: InvoiceInput, emit: (s: Step) => void
     summaries,
     evidence: { loanFile: loan.match, permits, permitSources: project.permitSources ?? [] },
     steps: [...extractor.steps, ...docRec.steps, ...loanRec.steps, ...supplierRec.steps, ...projectRec.steps, ...decisionRec.steps].sort((a, b) => a.startedAt.localeCompare(b.startedAt)),
-    prism: { enabled: prismEnabled(), sent: prismEnabled() ? 4 : 0, errors: prismErrors },
+    prism: { enabled: prismEnabled(), sent: prismSent, errors: prismErrors },
     durationMs: Date.now() - t0,
   };
 }
