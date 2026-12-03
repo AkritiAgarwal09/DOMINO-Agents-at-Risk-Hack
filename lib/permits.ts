@@ -36,6 +36,8 @@ export interface PermitQuery {
 export interface PermitLookup {
   records: PermitRecord[];
   sourceUrl: string;
+  // Streets that do have permits at this house number, when the street asked for has none.
+  otherStreets: string[];
 }
 
 export async function nycPermitLookup(q: PermitQuery): Promise<PermitLookup> {
@@ -49,37 +51,51 @@ export async function nycPermitLookup(q: PermitQuery): Promise<PermitLookup> {
   // a citation that differs by one character is dropped as unretrieved.
   const filter = new URLSearchParams({ house_no: house, ...(zip ? { zip_code: zip } : { borough: borough! }) });
   const sourceUrl = `${DATASET}?${filter}`;
-  const res = await fetch(`${sourceUrl}&${new URLSearchParams({ $order: "issued_date DESC", $limit: "200" })}`, { signal: AbortSignal.timeout(15_000) });
+  const res = await fetch(`${sourceUrl}&${new URLSearchParams({ $order: "issued_date DESC", $limit: "1000" })}`, { signal: AbortSignal.timeout(15_000) });
   if (!res.ok) throw new Error(`NYC Open Data ${res.status}: ${(await res.text()).slice(0, 200)}`);
   const rows = (await res.json()) as Record<string, string | undefined>[];
 
-  // Same house number and zip can exist on two streets, so match the street here.
+  // Same house number and zip can exist on two streets, so match the street
+  // here. The match is on whole words: "3 STREET" must not match "13 STREET".
   const want = streetKey(q.street_name);
-  const seen = new Set<string>();
-  const records: PermitRecord[] = [];
+  const byPermit = new Map<string, PermitRecord>();
+  const otherStreets = new Set<string>();
   for (const r of rows) {
     const have = streetKey(r.street_name ?? "");
-    if (!have || !(have === want || have.includes(want) || want.includes(have))) continue;
-    const id = r.work_permit ?? `${r.job_filing_number}-${r.work_type}-${r.issued_date}`;
-    if (seen.has(id)) continue;
-    seen.add(id);
+    if (!have) continue;
+    if (!(have === want || have.startsWith(want + " "))) {
+      otherStreets.add(have);
+      continue;
+    }
+    const id = r.work_permit ?? `${r.job_filing_number}-${r.work_type}`;
+    const issued = day(r.issued_date);
+    const expires = day(r.expired_date);
+    // The register has one row per renewal. Rows arrive newest first, so the
+    // first row seen carries the current status; older rows only widen the dates.
+    const prev = byPermit.get(id);
+    if (prev) {
+      if (issued && (!prev.issued || issued < prev.issued)) prev.issued = issued;
+      if (expires && (!prev.expires || expires > prev.expires)) prev.expires = expires;
+      continue;
+    }
     const cost = Number(r.estimated_job_costs);
-    records.push({
-      permit: r.work_permit ?? r.job_filing_number ?? "",
+    byPermit.set(id, {
+      permit: id,
       jobFiling: r.job_filing_number ?? "",
-      address: `${r.house_no} ${streetKey(r.street_name ?? "")}, ${r.borough ?? ""} ${r.zip_code ?? ""}`.trim(),
+      address: `${r.house_no} ${have}, ${r.borough ?? ""} ${r.zip_code ?? ""}`.trim(),
       workType: r.work_type ?? "",
       permittee: r.applicant_business_name ?? "",
       owner: r.owner_business_name ?? "",
       status: r.permit_status ?? "",
-      issued: day(r.issued_date),
-      expires: day(r.expired_date),
+      issued,
+      renewed: issued,
+      expires,
       estimatedCost: Number.isFinite(cost) && cost > 0 ? cost : null,
-      description: (r.job_description ?? "").slice(0, 300),
+      description: (r.job_description ?? "").slice(0, 200),
     });
   }
   // The General Construction permit names the general contractor, so it goes first.
   const gc = (r: PermitRecord) => (r.workType === "General Construction" ? 0 : 1);
-  records.sort((a, b) => gc(a) - gc(b));
-  return { records: records.slice(0, 15), sourceUrl };
+  const records = [...byPermit.values()].sort((a, b) => gc(a) - gc(b));
+  return { records: records.slice(0, 30), sourceUrl, otherStreets: records.length ? [] : [...otherStreets].slice(0, 10) };
 }

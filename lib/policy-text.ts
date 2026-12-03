@@ -61,7 +61,7 @@ An AI agent searches the web for sources that are independent of the invoice.
 
 A second AI agent checks the construction job.
 
-For a job site in New York City, the agent first looks up the address in the Department of Buildings permit records published on NYC Open Data. A permit is a government record of who is building what at an address, so it is weighed above news or company pages. Permit lookups are only available for New York City. Everywhere else the agent relies on web search.
+For a job site in New York City, the agent first looks up the address in the Department of Buildings permit records published on NYC Open Data. A permit is a government record of who is building what at an address, so it is weighed above news or company pages. Permit lookups are only available for New York City, and the register only goes back to 2016. If no permit is found, the agent flags the project for a person to look at. It does not fail the project on a missing permit alone. Everywhere else the agent relies on web search.
 
 - Project exists: a project by this name or at this location appears in permit records, owner or contractor announcements, news or planning documents.
 - Parties match: the general contractor and owner on the invoice match what independent sources say.

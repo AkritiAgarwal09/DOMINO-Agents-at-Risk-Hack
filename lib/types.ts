@@ -65,7 +65,9 @@ export interface PermitRecord {
   permittee: string;
   owner: string;
   status: string;
+  // First issue date, latest renewal date and latest expiry across all renewals.
   issued: string | null;
+  renewed: string | null;
   expires: string | null;
   estimatedCost: number | null;
   description: string;
