@@ -56,7 +56,7 @@ results above are ones we have seen.
 - **Project name:** Invoice Verifier
 - **One-line description:** as above.
 - **Demo link:** [public https address]
-- **Repo link:** https://github.com/dylanslade/insuratech-hackathon
+- **Repo link:** https://github.com/domino-hack/DOMINO-Agents-at-Risk-Hack
 - **Social post link:** [LinkedIn post with the team photo]
 - **How we used PRISM:** Every run sends one trace per agent (invoice
   extractor, supplier verifier, project verifier, funding decision, policy
