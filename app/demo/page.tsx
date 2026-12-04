@@ -464,6 +464,12 @@ export default function Home() {
           </section>
         </div>
       </main>
+      <footer className="mx-auto flex w-full max-w-[92rem] flex-wrap items-center justify-between gap-3 border-t border-white/10 px-5 py-5 text-sm text-slate-400">
+        <p>Traced and guarded by PRISM. Sources found with Tavily. Landed through the Merget queue.</p>
+        <Link href="/how-it-works" className="rounded-full border border-sky-400/40 bg-sky-400/10 px-4 py-1.5 font-medium text-sky-200 hover:border-sky-300 hover:text-white">
+          How it works, and the record →
+        </Link>
+      </footer>
     </div>
   );
 }
