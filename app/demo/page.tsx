@@ -354,6 +354,8 @@ export default function Home() {
   // Phone confirmation is opt-in: it rings a real phone.
   const [call, setCall] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
+  // The invoice is shown laid out as a document, or as plain text to edit or paste over.
+  const [raw, setRaw] = useState(false);
   const fileUrl = useMemo(() => (file ? URL.createObjectURL(file) : null), [file]);
   // The invoice sheet leaves its card and goes into the Domino tile when a run starts.
   const cardRef = useRef<HTMLDivElement>(null);
@@ -458,7 +460,7 @@ export default function Home() {
       <main className="mx-auto max-w-[92rem] space-y-5 px-5 py-5">
         <Flow run={flight ? null : run} now={now} tileRef={tileRef} caught={caught} />
 
-        <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)]">
+        <div className={`grid items-start gap-5 ${run ? "lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)]" : "lg:grid-cols-2"}`}>
           <section className="space-y-5">
             <div ref={cardRef} className="panel rounded-2xl p-4">
               <div className="flex items-center justify-between">
@@ -478,46 +480,28 @@ export default function Home() {
                   <span className="text-xs text-slate-400">Untrusted input. Nothing printed on it counts as evidence.</span>
                 )}
               </div>
-              <div className={`mt-3 grid grid-cols-2 gap-2 ${folded ? "hidden" : ""}`}>
+              <div className={`mt-3 flex flex-wrap gap-2 ${folded ? "hidden" : ""}`}>
                 {SAMPLES.map((s) => {
                   const on = sampleId === s.id && !file;
                   return (
                     <button
                       key={s.id}
                       type="button"
-                      disabled={running}
+                      title={s.hint}
                       onClick={() => {
                         setText(s.text);
                         setSampleId(s.id);
                         setFile(null);
+                        setRaw(false);
                         if (fileRef.current) fileRef.current.value = "";
                       }}
-                      className={`rounded-xl border px-3 py-2 text-left transition disabled:cursor-not-allowed disabled:opacity-60 ${on ? "border-sky-400/70 bg-sky-400/10" : "border-white/10 bg-white/[0.03] hover:border-white/30"}`}
+                      className={`rounded-full border px-3 py-1.5 text-xs font-semibold transition ${on ? "border-sky-400/70 bg-sky-400/15 text-white" : "border-white/10 bg-white/[0.03] text-slate-300 hover:border-white/30"}`}
                     >
-                      <span className="block text-xs font-semibold text-white">{s.label}</span>
-                      <span className="mt-0.5 line-clamp-2 block text-[11px] leading-snug text-slate-400">{s.hint}</span>
+                      {s.label}
                     </button>
                   );
                 })}
               </div>
-              {!folded && (
-                <div ref={sheetRef} className="sheet rise mt-3 overflow-hidden rounded-lg">
-                  {file && fileUrl ? (
-                    <FilePreview file={file} url={fileUrl} />
-                  ) : (
-                    <textarea
-                      value={text}
-                      onChange={(e) => {
-                        setText(e.target.value);
-                        setSampleId(null);
-                      }}
-                      spellCheck={false}
-                      className="block h-72 w-full resize-none bg-transparent p-4 font-mono text-xs leading-relaxed text-slate-800 placeholder:text-slate-400 focus:outline-none"
-                      placeholder="Paste invoice text here"
-                    />
-                  )}
-                </div>
-              )}
               <div className={`mt-3 flex flex-wrap items-center justify-between gap-3 ${folded ? "hidden" : ""}`}>
                 <label className="flex cursor-pointer items-center gap-2 rounded-lg border border-white/10 bg-white/[0.03] px-3 py-2 text-xs text-slate-300 hover:border-white/30">
                   <Icon name="upload" />
@@ -541,6 +525,31 @@ export default function Home() {
                   )}
                 </button>
               </div>
+              {!folded && (
+                <div ref={sheetRef} className="sheet rise relative mt-3 h-[clamp(20rem,calc(100vh-29rem),42rem)] overflow-hidden rounded-lg">
+                  {file && fileUrl ? (
+                    <FilePreview file={file} url={fileUrl} />
+                  ) : raw || !text.trim() ? (
+                    <textarea
+                      value={text}
+                      onChange={(e) => {
+                        setText(e.target.value);
+                        setSampleId(null);
+                      }}
+                      spellCheck={false}
+                      className="block h-full w-full resize-none bg-transparent px-7 py-6 font-mono text-xs leading-relaxed text-slate-800 placeholder:text-slate-400 focus:outline-none"
+                      placeholder="Paste invoice text here"
+                    />
+                  ) : (
+                    <InvoiceDoc text={text} />
+                  )}
+                  {!file && text.trim() && (
+                    <button type="button" onClick={() => setRaw(!raw)} className="absolute right-3 bottom-3 rounded-md border border-slate-900/15 bg-white/80 px-2.5 py-1 text-[11px] font-semibold text-slate-600 shadow-sm hover:border-slate-900/40">
+                      {raw ? "Done" : "Edit text"}
+                    </button>
+                  )}
+                </div>
+              )}
             </div>
 
             <Feed run={run} now={now} />
@@ -580,7 +589,7 @@ export default function Home() {
           {file && fileUrl && file.type !== "application/pdf" ? (
             <FilePreview file={file} url={fileUrl} />
           ) : (
-            <pre className="p-4 font-mono text-xs leading-relaxed text-slate-800">{file ? file.name : text}</pre>
+            <InvoiceDoc text={file ? file.name : text} />
           )}
         </div>
       )}
@@ -588,11 +597,50 @@ export default function Home() {
   );
 }
 
+// Invoice text laid out as a document: the first block is the supplier's
+// letterhead, and the rest keeps its own columns. Nothing is parsed or dropped
+// except the bare "INVOICE" title line, which the letterhead already shows.
+function InvoiceDoc({ text }: { text: string }) {
+  const lines = text.trim().split("\n");
+  const gap = lines.findIndex((l) => !l.trim());
+  const head = lines.slice(0, gap < 0 ? 1 : gap);
+  const body = lines
+    .slice(head.length)
+    .filter((l) => l.trim() !== "INVOICE")
+    .join("\n")
+    .replace(/\n{3,}/g, "\n\n")
+    .trim()
+    .split("\n");
+  const style = (l: string) => (/^total due/i.test(l.trim()) ? "mt-1 border-t border-slate-900/30 pt-1 text-[13px] font-bold text-slate-950" : /^(bill to|ship to|qty\s)/i.test(l.trim()) ? "font-semibold tracking-wide text-slate-500" : /^\*\*\*/.test(l.trim()) ? "font-bold" : "");
+  return (
+    <div className="h-full overflow-auto px-7 py-6 text-slate-800">
+      <div className="flex items-start justify-between gap-6 border-b-2 border-slate-900/80 pb-3">
+        <div className="min-w-0">
+          <p className="text-lg leading-tight font-bold tracking-tight text-slate-950">{head[0]}</p>
+          {head.slice(1).map((l, i) => (
+            <p key={i} className="mt-0.5 text-xs text-slate-600">
+              {l}
+            </p>
+          ))}
+        </div>
+        <p className="shrink-0 text-2xl font-light tracking-[0.25em] text-slate-400">INVOICE</p>
+      </div>
+      <pre className="mt-4 w-max min-w-full font-mono text-xs leading-relaxed">
+        {body.map((l, i) => (
+          <span key={i} className={`block ${style(l)}`}>
+            {l || " "}
+          </span>
+        ))}
+      </pre>
+    </div>
+  );
+}
+
 // An uploaded invoice, shown as the document it is.
 function FilePreview({ file, url }: { file: File; url: string }) {
-  if (file.type === "application/pdf") return <iframe src={`${url}#toolbar=0&navpanes=0`} title={file.name} className="block h-72 w-full" />;
+  if (file.type === "application/pdf") return <iframe src={`${url}#toolbar=0&navpanes=0`} title={file.name} className="block h-full w-full" />;
   // eslint-disable-next-line @next/next/no-img-element -- a local object URL, nothing for next/image to optimise
-  return <img src={url} alt={file.name} className="block h-72 w-full object-contain" />;
+  return <img src={url} alt={file.name} className="block h-full w-full object-contain" />;
 }
 
 // ---------- Pipeline strip ----------
