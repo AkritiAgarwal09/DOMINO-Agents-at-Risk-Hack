@@ -3,12 +3,19 @@ import type { StreamEvent } from "@/lib/types";
 
 export const maxDuration = 300;
 
+// The extractor reads a PDF or one of these image types. Anything else is
+// turned away here, before a run starts, with a message saying what to send.
+const FILE_TYPES = ["application/pdf", "image/png", "image/jpeg", "image/webp", "image/gif"];
+
 // Streams the agents' steps as they happen (one JSON object per line),
 // then the finished evidence packet.
 export async function POST(req: Request) {
   const body = (await req.json().catch(() => null)) as { text?: string; file?: { mediaType: string; data: string; name?: string } } | null;
   if (!body || (!body.text?.trim() && !body.file?.data)) {
     return Response.json({ error: "Send invoice text or a file." }, { status: 400 });
+  }
+  if (body.file?.data && !FILE_TYPES.includes(body.file.mediaType)) {
+    return Response.json({ error: "Send the invoice as a PDF, PNG, JPEG, WebP or GIF, or paste its text." }, { status: 415 });
   }
 
   const encoder = new TextEncoder();
