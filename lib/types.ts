@@ -42,6 +42,49 @@ export const InvoiceSchema = z.object({
 
 export type Invoice = z.infer<typeof InvoiceSchema>;
 
+// What the model is asked to fill in. The API allows 16 nullable fields in an
+// output schema and the invoice has 26, so text fields here are plain strings:
+// the model writes "" for text that is not on the invoice, and fromExtraction
+// turns that back into null. Only the seven numbers stay nullable.
+const text = z.string();
+export const InvoiceExtractionSchema = z.object({
+  invoice_number: text,
+  invoice_date: text,
+  due_date: text,
+  supplier: z.object({ name: text, address: text, phone: text, email: text, website: text, tax_id: text }),
+  bill_to: z.object({ name: text, address: text }),
+  project: z.object({ name: text, address: text, general_contractor: text, owner: text, po_number: text }),
+  ship_to_address: text,
+  line_items: z.array(
+    z.object({
+      description: text,
+      quantity: z.number().nullable(),
+      unit: text,
+      unit_price: z.number().nullable(),
+      amount: z.number().nullable(),
+    }),
+  ),
+  subtotal: z.number().nullable(),
+  tax: z.number().nullable(),
+  freight: z.number().nullable(),
+  total: z.number().nullable(),
+  payment_instructions: text,
+});
+
+function blanksToNull(v: unknown): unknown {
+  if (typeof v === "string") return v.trim() === "" ? null : v;
+  if (Array.isArray(v)) return v.map(blanksToNull);
+  if (v && typeof v === "object") return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, blanksToNull(x)]));
+  return v;
+}
+
+export function fromExtraction(x: z.infer<typeof InvoiceExtractionSchema>): Invoice {
+  const inv = blanksToNull(x) as Invoice;
+  // A line's description is the one text field that is never null.
+  inv.line_items = inv.line_items.map((l) => ({ ...l, description: l.description ?? "" }));
+  return InvoiceSchema.parse(inv);
+}
+
 export type CheckStatus = "pass" | "flag" | "fail" | "unknown";
 // Points each check status adds to the risk score. Shared by the decision rules
 // and the live score in the UI.
