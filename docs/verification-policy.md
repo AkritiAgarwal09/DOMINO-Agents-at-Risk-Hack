@@ -17,7 +17,7 @@ One invoice is checked per run.
 
 ## What it checks
 
-There are four groups of checks.
+There are four groups of checks. A fifth, a phone confirmation, runs only when the person starting the run asks for it.
 
 ### Document checks
 
@@ -63,6 +63,17 @@ For a job site in New York City, the agent first looks up the address in the Dep
 - Materials fit the project: the kind and quantity of materials are plausible for a project of this type and size.
 - Timing fits the project: the invoice date falls when the project was plausibly under construction.
 
+### Phone confirmation
+
+This check is optional. It runs last, and only when the person starting the run in the web app turns it on. Chat never places a call.
+
+- A voice agent rings one number and asks whether the supplier issued this invoice, for this amount, to this customer.
+- The number is set by the lender on the server. It is never taken from the invoice and cannot be supplied with the request. In this demo it is a phone that belongs to the team, standing in for the supplier's independently verified number.
+- The voice agent only asks the question. A separate model reads the transcript and reports what the person said: a clear yes is a pass, a no or a wrong detail is a fail, and anything else is a flag.
+- A call that is not answered, cannot be placed or does not finish is unknown. An unanswered call confirms nothing.
+- No call is placed when the invoice has already failed a check.
+- The call result is weighed by the same rules as every other check, so a confirmed call cannot rescue an invoice that failed elsewhere, and an unanswered call holds an otherwise clean invoice for human review.
+
 ## Check results
 
 Every check ends in one of four results.
@@ -97,7 +108,7 @@ Missing evidence is never treated as a pass. The tool cannot approve an invoice 
 ## What it does not do
 
 - It does not move money, release funding or pay anyone. It recommends, and a person decides.
-- It does not place phone calls or send emails to suppliers.
+- It does not send emails to suppliers, and it places a phone call only when the person starting a run asks for one.
 - It does not verify who owns a bank account.
 - It does not check whether the same invoice was funded by another lender. It only checks the invoices already funded in this lender's own loan file.
 - It does not match the invoice to a delivery ticket or proof of delivery.

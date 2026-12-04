@@ -1,10 +1,11 @@
 import { extractInvoice, MODEL, Recorder, runVerifier, type InvoiceInput, type Verdict } from "./agents";
+import { callbackCheck, callbackEnabled, confirmByPhone, skippedCall } from "./callback";
 import { documentChecks } from "./checks";
 import { loanFileChecks } from "./loanfile";
 import { prismEnabled, sendAgentTrace } from "./prism";
-import { RISK_WEIGHT as WEIGHT, type Check, type Decision, type Invoice, type Packet, type Step, type StreamEvent } from "./types";
+import { RISK_WEIGHT as WEIGHT, type CallResult, type Check, type Decision, type Invoice, type Packet, type Step, type StreamEvent } from "./types";
 
-export type Progress = Extract<StreamEvent, { type: "invoice" | "checks" | "status" }>;
+export type Progress = Extract<StreamEvent, { type: "invoice" | "checks" | "call" | "status" }>;
 
 function decide(checks: Check[], agentsCompleted: boolean): { decision: Decision; riskScore: number } {
   const riskScore = Math.min(100, checks.reduce((s, c) => s + WEIGHT[c.status], 0));
@@ -22,7 +23,7 @@ const LABEL: Record<Decision, string> = {
   reject: "Do not fund",
 };
 
-function writeMemo(decision: Decision, riskScore: number, checks: Check[], summaries: { supplier: string; project: string; loanFile: string }) {
+function writeMemo(decision: Decision, riskScore: number, checks: Check[], summaries: { supplier: string; project: string; loanFile: string }, callback: CallResult | null) {
   const count = (s: Check["status"]) => checks.filter((c) => c.status === s).length;
   const issues = checks.filter((c) => c.status === "fail" || c.status === "flag");
   const lines = [
@@ -32,10 +33,13 @@ function writeMemo(decision: Decision, riskScore: number, checks: Check[], summa
   if (summaries.loanFile) lines.push(`Loan file: ${summaries.loanFile}`);
   if (summaries.supplier) lines.push(`Supplier: ${summaries.supplier}`);
   if (summaries.project) lines.push(`Project: ${summaries.project}`);
+  if (callback) lines.push(`Phone confirmation: ${callback.note}`);
   return lines.join("\n\n");
 }
 
-export async function verifyInvoice(input: InvoiceInput, emit: (s: Step) => void = () => {}, progress: (e: Progress) => void = () => {}): Promise<Packet> {
+// `call` asks for a phone confirmation at the end. It is off unless the caller
+// turns it on, so PRISM tests and the chat endpoint never ring a phone.
+export async function verifyInvoice(input: InvoiceInput, emit: (s: Step) => void = () => {}, progress: (e: Progress) => void = () => {}, opts: { call?: boolean } = {}): Promise<Packet> {
   const t0 = Date.now();
   const runId = crypto.randomUUID();
 
@@ -86,10 +90,31 @@ export async function verifyInvoice(input: InvoiceInput, emit: (s: Step) => void
 
   const checks = [...docChecks, ...loan.checks, ...supplier.checks, ...project.checks];
   const agentsCompleted = supplier.checks.length > 0 && project.checks.length > 0;
+
+  // Phone confirmation, when asked for. The call is the last piece of evidence:
+  // its result is one more check, weighed by the same rules as the rest.
+  const callRec = new Recorder(runId, "callback-agent", emit);
+  let callback: CallResult | null = null;
+  if (opts.call) {
+    if (!callbackEnabled()) {
+      callback = skippedCall("Phone confirmation is not set up on this deployment.");
+    } else if (decide(checks, agentsCompleted).decision === "reject") {
+      callback = skippedCall("No call was placed. The invoice already failed a check, so there is nothing to confirm.");
+      callRec.add("decision", "Skip the phone call", "", callback.note, Date.now());
+    } else {
+      progress({ type: "status", message: "Calling to confirm the invoice" });
+      callback = await confirmByPhone(invoice, callRec, (c) => progress({ type: "call", call: c }));
+      const check = callbackCheck(callback, invoice);
+      checks.push(check);
+      callRec.add("decision", "Phone confirmation", callback.to, `${check.status}: ${callback.note}`, Date.now());
+    }
+    progress({ type: "call", call: callback });
+  }
+
   const { decision, riskScore } = decide(checks, agentsCompleted);
   const summaries = { supplier: supplier.summary, project: project.summary, loanFile: loan.summary };
   const permits = project.permits ?? [];
-  const memo = writeMemo(decision, riskScore, checks, summaries);
+  const memo = writeMemo(decision, riskScore, checks, summaries, callback);
 
   const decisionRec = new Recorder(runId, "funding-decision", emit);
   decisionRec.add("decision", LABEL[decision], `${checks.length} checks`, `Risk score ${riskScore}/100`, Date.now());
@@ -107,6 +132,9 @@ export async function verifyInvoice(input: InvoiceInput, emit: (s: Step) => void
     sendAgentTrace(runId, { agentId: "loan-file", agentName: "Loan file matcher", model: "rules-v1", input: `Match the invoice to the loan file. ${invoiceLine}`, output: describe(loan.checks, loan.summary), latencyMs: sum(loanRec.steps), inputTokens: 0, outputTokens: 0, steps: loanRec.steps, metadata: { ...meta, ...tally(loan.checks) } }),
     sendAgentTrace(runId, { agentId: "supplier-verifier", agentName: "Supplier verifier", model: MODEL, input: `Verify the supplier. ${invoiceLine}`, output: describe(supplier.checks, supplier.summary), latencyMs: sum(supplierRec.steps), inputTokens: supplierRec.inputTokens, outputTokens: supplierRec.outputTokens, steps: supplierRec.steps, metadata: { ...meta, ...tally(supplier.checks) } }),
     sendAgentTrace(runId, { agentId: "project-verifier", agentName: "Project verifier", model: MODEL, input: `Verify the project. ${invoiceLine}`, output: describe(project.checks, project.summary), latencyMs: sum(projectRec.steps), inputTokens: projectRec.inputTokens, outputTokens: projectRec.outputTokens, steps: projectRec.steps, metadata: { ...meta, ...tally(project.checks) } }),
+    ...(callRec.steps.length
+      ? [sendAgentTrace(runId, { agentId: "callback-agent", agentName: "Callback agent", model: callRec.inputTokens ? MODEL : "elevenlabs-agents", input: `Confirm the invoice by phone. ${invoiceLine}`, output: [callback?.note, ...(callback?.transcript ?? []).map((t) => `${t.role === "agent" ? "Agent" : "Person"}: ${t.text}`)].filter(Boolean).join("\n"), latencyMs: sum(callRec.steps), inputTokens: callRec.inputTokens, outputTokens: callRec.outputTokens, steps: callRec.steps, metadata: { ...meta, call_status: callback?.status, conversation_id: callback?.conversationId } })]
+      : []),
     sendAgentTrace(runId, { agentId: "funding-decision", agentName: "Funding decision", model: "rules-v1", input: invoiceLine, output: memo, latencyMs: Date.now() - t0, inputTokens: 0, outputTokens: 0, steps: decisionRec.steps, metadata: { ...meta, ...tally(checks), agents_completed: agentsCompleted } }),
   ]);
   const prismSent = results.reduce((n, r) => n + r.sent, 0);
@@ -121,7 +149,8 @@ export async function verifyInvoice(input: InvoiceInput, emit: (s: Step) => void
     memo,
     summaries,
     evidence: { loanFile: loan.match, permits, permitSources: project.permitSources ?? [] },
-    steps: [...extractor.steps, ...docRec.steps, ...loanRec.steps, ...supplierRec.steps, ...projectRec.steps, ...decisionRec.steps].sort((a, b) => a.startedAt.localeCompare(b.startedAt)),
+    callback,
+    steps: [...extractor.steps, ...docRec.steps, ...loanRec.steps, ...supplierRec.steps, ...projectRec.steps, ...callRec.steps, ...decisionRec.steps].sort((a, b) => a.startedAt.localeCompare(b.startedAt)),
     prism: { enabled: prismEnabled(), sent: prismSent, errors: prismErrors },
     durationMs: Date.now() - t0,
   };
