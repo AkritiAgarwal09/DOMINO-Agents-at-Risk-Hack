@@ -10,11 +10,44 @@ import "./landing.css";
 const FALLEN = [50, 44.3, 36, 25.5, 13];
 const STANDING = 4;
 
-const GROUPS: { pips: 4 | 5 | 6; title: string; how: string; checks: string }[] = [
-  { pips: 4, title: "The document", how: "Fixed rules in code", checks: "Line arithmetic, totals, required fields and the invoice date." },
-  { pips: 6, title: "The lender's records", how: "Fixed rules in code", checks: "The borrower, the job site, whether it was already funded, and the purchase order when one is on file." },
-  { pips: 5, title: "The supplier", how: "AI agent with web search", checks: "It exists, the address and phone match independent sources, it sells these materials, and the payment details are its own." },
-  { pips: 5, title: "The project", how: "AI agent with building permits and web search", checks: "It exists, the parties match, the delivery goes to the job site, and the materials and timing fit." },
+// "list" is every check in the group, by the name it has in the evidence packet.
+const GROUPS: { pips: 4 | 5 | 6; title: string; how: string; checks: string; list: string[] }[] = [
+  {
+    pips: 4,
+    title: "The document",
+    how: "Fixed rules in code",
+    checks: "Line arithmetic, totals, required fields and the invoice date.",
+    list: ["Line item arithmetic", "Totals add up", "Required fields present", "Invoice date"],
+  },
+  {
+    pips: 6,
+    title: "The lender's records",
+    how: "Fixed rules in code",
+    checks: "The borrower, the job site, whether it was already funded, and the purchase order when one is on file.",
+    list: ["Purchase order on file", "Supplier matches the purchase order", "Amount within the purchase order", "Billed to the borrower", "Job site matches the loan file", "Not already funded"],
+  },
+  {
+    pips: 5,
+    title: "The supplier",
+    how: "AI agent with web search",
+    checks: "It exists, the address and phone match independent sources, it sells these materials, and the payment details are its own.",
+    list: ["Supplier exists", "Address matches", "Phone matches independent source", "Sells these materials", "Contact and payment details"],
+  },
+  {
+    pips: 5,
+    title: "The project",
+    how: "AI agent with building permits and web search",
+    checks: "It exists, the parties match, the delivery goes to the job site, and the materials and timing fit.",
+    list: ["Project exists", "Parties match", "Delivery address matches job site", "Materials fit the project", "Timing fits the project"],
+  },
+];
+
+// Who pays out on a materials invoice, and what a fake one costs each of them.
+const AUDIENCE = [
+  { who: "Construction lenders", team: "Credit team", why: "You advance money against a subcontractor's materials invoice. If the invoice is fake, the advance is never repaid." },
+  { who: "Trade credit insurers", team: "Underwriting and claims", why: "You cover the receivable. A fake invoice turns into a claim on a debt that never existed." },
+  { who: "Sureties", team: "Claims", why: "You pay suppliers under a payment bond. The invoice is the proof that materials were supplied to the job." },
+  { who: "Builder's risk carriers", team: "Claims", why: "You pay for materials lost or damaged on site. The invoice is the proof of what was there and what it cost." },
 ];
 
 const PIPS: Record<4 | 5 | 6, number[]> = { 4: [0, 2, 6, 8], 5: [0, 2, 4, 6, 8], 6: [0, 2, 3, 5, 6, 8] };
@@ -209,19 +242,40 @@ export default function Landing() {
           </div>
         </section>
 
+        {/* Who it is for */}
+        <section className="mx-auto max-w-6xl px-6 pt-28">
+          <div data-reveal className="mx-auto max-w-3xl text-center">
+            <h2 className="text-4xl font-semibold tracking-tight text-white sm:text-5xl">Built for whoever pays on the invoice.</h2>
+            <p className="mt-5 text-lg text-slate-400">
+              When a materials invoice is fake, the money paid out on it is gone. Today the check is a phone call to the number printed on the invoice, and the
+              person who made the invoice chose that number.
+            </p>
+          </div>
+
+          <div className="mt-14 grid gap-6 sm:grid-cols-2 lg:grid-cols-4">
+            {AUDIENCE.map((a, i) => (
+              <div key={a.who} data-reveal style={delay(i * 110)} onMouseMove={spotlight} className="domino-card px-6 py-8">
+                <p className="text-xs font-medium tracking-[0.18em] text-rose-300 uppercase">{a.team}</p>
+                <h3 className="mt-3 text-2xl font-semibold tracking-tight text-white">{a.who}</h3>
+                <p className="mt-4 leading-relaxed text-slate-400">{a.why}</p>
+              </div>
+            ))}
+          </div>
+        </section>
+
         {/* What it checks */}
         <section id="checks" className="mx-auto max-w-6xl scroll-mt-10 px-6 py-28">
           <div data-reveal className="mx-auto max-w-2xl text-center">
             <h2 className="text-4xl font-semibold tracking-tight text-white sm:text-5xl">Four tiles. Twenty checks.</h2>
             <p className="mt-5 text-lg text-slate-400">
               Each tile is a group of checks, and the pips are how many it runs. Two groups are plain code. Two are agents that go and find evidence the invoice
-              did not supply.
+              did not supply. Point at a tile to see every check in it.
             </p>
           </div>
 
           <div className="mt-16 grid gap-6 sm:grid-cols-2 lg:grid-cols-4">
             {GROUPS.map((g, i) => (
-              <article key={g.title} data-reveal style={delay(i * 110)} onMouseMove={spotlight} className="domino-card flex flex-col">
+              <article key={g.title} data-reveal style={delay(i * 110)} onMouseMove={spotlight} tabIndex={0} className="domino-card has-list flex flex-col">
                 <div className="grid place-items-center px-6 py-10">
                   <div className="pips" aria-label={`${g.pips} checks`}>
                     {Array.from({ length: 9 }, (_, cell) => (
@@ -234,6 +288,19 @@ export default function Landing() {
                   <p className="text-xs font-medium tracking-[0.18em] text-sky-300 uppercase">{g.how}</p>
                   <h3 className="mt-3 text-2xl font-semibold tracking-tight text-white">{g.title}</h3>
                   <p className="mt-3 leading-relaxed text-slate-400">{g.checks}</p>
+                </div>
+                <div className="checklist">
+                  <p className="text-xs font-medium tracking-[0.18em] text-sky-300 uppercase">
+                    {g.title} · {g.list.length} checks
+                  </p>
+                  <ol className="mt-5 space-y-3">
+                    {g.list.map((name, n) => (
+                      <li key={name} style={{ "--n": n } as CSSProperties}>
+                        <i aria-hidden />
+                        {name}
+                      </li>
+                    ))}
+                  </ol>
                 </div>
               </article>
             ))}
@@ -271,7 +338,7 @@ export default function Landing() {
 
         {/* To the demo */}
         <section className="px-6 pb-32">
-          <div data-reveal onMouseMove={spotlight} className="domino-card mx-auto max-w-4xl px-8 py-20 text-center hover:!rotate-0">
+          <div data-reveal onMouseMove={spotlight} className="domino-card mx-auto max-w-4xl px-8 py-20 text-center">
             <h2 className="text-4xl font-semibold tracking-tight text-white sm:text-6xl">Watch it catch one.</h2>
             <p className="mx-auto mt-5 max-w-xl text-lg text-slate-300">
               Run a real invoice and a fake one. The agents work live on screen, and you get the evidence packet at the end.
