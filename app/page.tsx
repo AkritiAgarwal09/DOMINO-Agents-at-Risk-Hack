@@ -428,7 +428,7 @@ export default function Home() {
                 <label className="flex cursor-pointer items-center gap-2 rounded-lg border border-white/10 bg-white/[0.03] px-3 py-2 text-xs text-slate-300 hover:border-white/30">
                   <Icon name="upload" />
                   <span className="max-w-[14rem] truncate">{file ? file.name : "Upload a PDF or image"}</span>
-                  <input ref={fileRef} type="file" accept="application/pdf,image/png,image/jpeg,image/webp" onChange={(e) => setFile(e.target.files?.[0] ?? null)} className="sr-only" />
+                  <input ref={fileRef} type="file" accept="application/pdf,image/png,image/jpeg,image/webp,image/gif" onChange={(e) => setFile(e.target.files?.[0] ?? null)} className="sr-only" />
                 </label>
                 <button type="button" onClick={start} disabled={running || (!file && !text.trim())} className="cta flex items-center gap-2 rounded-xl px-5 py-2.5 text-sm font-semibold text-slate-950">
                   {running ? (
