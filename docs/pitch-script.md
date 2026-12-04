@@ -11,7 +11,7 @@ PRISM screen before the pitch.
 | 1. The problem | Akriti | 0:00 to 0:30 | Insurance problem | Domino landing page |
 | 2. Live demo | Dylan | 0:30 to 1:50 | Working agent | `/demo`, fake supplier invoice running |
 | 3. Proof it works | Kavitha | 1:50 to 2:30 | Proven reliability | PRISM trace, then the Merget queue |
-| 4. Buyers and close | Fourth teammate | 2:30 to 3:00 | Path to buyers | Back to the verdict screen |
+| 4. Buyers and close | Izabella | 2:30 to 3:00 | Path to buyers | Back to the verdict screen |
 
 The names are a suggestion. Swap freely, but keep one person on the laptop for
 the whole pitch. Each script ends on a line that sets up the next speaker, so
@@ -37,7 +37,7 @@ Notes:
 - About 75 words. Slow down on "the fraudster wrote that number".
 - Name the four payers by type. The scoring guide says specific beats generic.
 - The landing page is on screen behind you. Do not read from it.
-- Your last line is Dylan's cue. He should already have `/demo` open in the
+- Your last line is Dylan's cue. Dylan should already have `/demo` open in the
   next tab.
 
 ## Part 2: Live demo (Dylan, 80 seconds)
@@ -106,7 +106,7 @@ Notes:
   through Domino and you know the score.
 - Update the pull request count if more have merged by pitch time.
 
-## Part 4: Buyers and close (fourth teammate, 30 seconds)
+## Part 4: Buyers and close (Izabella, 30 seconds)
 
 Say:
 
@@ -143,8 +143,8 @@ One person answers each question, in two sentences, and stops.
 | How is this an insurance problem? | A trade credit insurer, a surety and a builder's risk carrier all pay out on the strength of an invoice. Each asks the same question before paying: is this invoice real? | Akriti |
 | Is the demo data real? | The supplier and the projects are real, and the Brooklyn permit comes from the public NYC record. The invoices and purchase orders are invented for the demo. | Akriti |
 | How do you know it is reliable? | Every agent step is traced in PRISM, and we kept the failing test and the passing re-test. Anything unclear goes to hold for a person, not to approve. | Kavitha |
-| What about projects outside New York? | Permit lookup covers NYC today. Elsewhere the project agent relies on web search, and wider permit data is the first thing we would add. | Fourth teammate |
-| Who pays, and how much? | Helm first, on its own invoices. Pricing is not set: agree one answer as a team before the pitch. | Fourth teammate |
+| What about projects outside New York? | Permit lookup covers NYC today. Elsewhere the project agent relies on web search, and wider permit data is the first thing we would add. | Izabella |
+| Who pays, and how much? | Helm first, on its own invoices. Pricing is not set: agree one answer as a team before the pitch. | Izabella |
 
 If you do not know, say "we have not measured that yet". Do not quote an
 accuracy figure, because none has been measured.
