@@ -66,3 +66,5 @@ Open http://localhost:3000, paste an invoice or upload one from `samples/`.
 
 Every change is a pull request merged by the Merget queue. Nothing is pushed
 straight to `main`.
+
+## Tavily
