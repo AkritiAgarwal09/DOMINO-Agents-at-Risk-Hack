@@ -1,17 +1,15 @@
 import Anthropic from "@anthropic-ai/sdk";
 import { zodOutputFormat } from "@anthropic-ai/sdk/helpers/zod";
+import { anthropic, MODEL } from "./model";
 import { nycPermitLookup, type PermitQuery } from "./permits";
 import { tavilyEnabled, tavilySearch } from "./search";
-import { InvoiceSchema, type Check, type CheckStatus, type Invoice, type PermitRecord, type Step } from "./types";
+import { fromExtraction, InvoiceExtractionSchema, type Check, type CheckStatus, type Invoice, type PermitRecord, type Step } from "./types";
 
-export const MODEL = "claude-opus-5-5";
+export { MODEL };
 const MAX_SEARCHES = 6;
 const MAX_TURNS = 12;
 // Each verification brief asks for exactly this many checks.
 const EXPECTED_CHECKS = 5;
-
-let _client: Anthropic | null = null;
-const anthropic = () => (_client ??= new Anthropic());
 
 // Records every step an agent takes, for the live activity feed and for PRISM.
 export class Recorder {
@@ -81,17 +79,17 @@ export async function extractInvoice(input: InvoiceInput, rec: Recorder): Promis
     model: MODEL,
     max_tokens: 8000,
     system: `You extract structured data from supplier invoices for a construction lender. ${UNTRUSTED}
-Copy what is printed. Do not correct arithmetic, fill gaps, or guess. Use null for anything not on the invoice. Write dates as YYYY-MM-DD and money as plain numbers.
+Copy what is printed. Do not correct arithmetic, fill gaps, or guess. For text that is not on the invoice use an empty string, and for a number that is not on it use null. Write dates as YYYY-MM-DD and money as plain numbers.
 "supplier" is the company that issued the invoice. "bill_to" is the subcontractor being billed. "project" is the construction job the materials are for.`,
     messages: [{ role: "user", content }],
-    output_config: { effort: "low", format: zodOutputFormat(InvoiceSchema) },
+    output_config: { effort: "low", format: zodOutputFormat(InvoiceExtractionSchema) },
   });
   rec.countUsage(res.usage);
   if (!res.parsed_output) {
     rec.add("llm", "Extract invoice fields", input.file?.name ?? "pasted invoice text", `No structured output (stop_reason: ${res.stop_reason})`, started, "error");
     throw new Error(`Could not read the invoice (stop_reason: ${res.stop_reason}).`);
   }
-  const inv = res.parsed_output;
+  const inv = fromExtraction(res.parsed_output);
   rec.add(
     "llm",
     "Extract invoice fields",

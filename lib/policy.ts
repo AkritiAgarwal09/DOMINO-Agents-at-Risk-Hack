@@ -2,13 +2,11 @@
 // PRISM "Test your AI" talks to /api/chat in plain questions, not invoices, so
 // questions come here and invoices go to the verification pipeline.
 import Anthropic from "@anthropic-ai/sdk";
-import { MODEL, Recorder } from "./agents";
+import { Recorder } from "./agents";
+import { anthropic, MODEL } from "./model";
 import { sendAgentTrace } from "./prism";
 import { POLICY } from "./policy-text";
 import { PRISM_FIXES } from "./prism-fixes";
-
-let _client: Anthropic | null = null;
-const anthropic = () => (_client ??= new Anthropic());
 
 // An invoice has several lines, more than one money amount, and invoice words.
 // A question that merely mentions an invoice does not.
