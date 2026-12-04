@@ -1,0 +1,395 @@
+/* Landing page. The demo's shared styles are in globals.css. */
+
+.landing {
+  position: relative;
+  overflow-x: clip;
+}
+
+/* ---------- Drifting lights behind the page ---------- */
+
+.aurora {
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  overflow: hidden;
+  pointer-events: none;
+}
+.aurora span {
+  position: absolute;
+  width: 46rem;
+  height: 46rem;
+  border-radius: 9999px;
+  filter: blur(90px);
+  opacity: 0.5;
+  will-change: transform;
+}
+.aurora span:nth-child(1) {
+  top: -22rem;
+  left: -12rem;
+  background: radial-gradient(circle, rgba(56, 189, 248, 0.55), transparent 65%);
+  animation: drift-a 18s ease-in-out infinite alternate;
+}
+.aurora span:nth-child(2) {
+  top: -16rem;
+  right: -16rem;
+  background: radial-gradient(circle, rgba(129, 140, 248, 0.5), transparent 65%);
+  animation: drift-b 22s ease-in-out infinite alternate;
+}
+.aurora span:nth-child(3) {
+  top: 34rem;
+  left: 30%;
+  background: radial-gradient(circle, rgba(244, 63, 94, 0.22), transparent 65%);
+  animation: drift-c 26s ease-in-out infinite alternate;
+}
+
+/* ---------- Type ---------- */
+
+.display {
+  font-size: clamp(2.3rem, 6vw, 4.9rem);
+  font-weight: 650;
+  letter-spacing: -0.035em;
+  line-height: 1.02;
+}
+.display .word {
+  display: inline-block;
+  animation: word-in 0.9s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+.sheen-text {
+  background: linear-gradient(100deg, #38bdf8 0%, #a5b4fc 30%, #ffffff 50%, #a5b4fc 70%, #38bdf8 100%);
+  background-size: 220% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  animation:
+    word-in 0.9s cubic-bezier(0.2, 0.8, 0.2, 1) both,
+    sheen 5s linear infinite;
+}
+.fall-text {
+  color: #fb7185;
+  text-shadow: 0 0 40px rgba(244, 63, 94, 0.45);
+}
+
+/* ---------- Domino chain ---------- */
+
+.chain {
+  --w: 26px;
+  --gap: var(--w);
+  --h: calc(var(--w) * 4.364);
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  gap: var(--gap);
+}
+.chain-group {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1.1rem;
+}
+/* The tile that holds is exactly one gap from its neighbours, so its label
+   must not widen the column. */
+.chain-group.narrow {
+  width: var(--w);
+}
+.chain-label {
+  font-size: 0.75rem;
+  font-weight: 500;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+.chain-tiles {
+  display: flex;
+  align-items: flex-end;
+  gap: var(--gap);
+  height: var(--h);
+}
+.chain-floor {
+  height: 1px;
+  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.28), transparent);
+}
+.tile {
+  position: relative;
+  display: block;
+  width: var(--w);
+  height: var(--h);
+  border-radius: calc(var(--w) * 0.22);
+  transform-origin: 100% 100%;
+}
+.tile.fall {
+  background: linear-gradient(180deg, #fda4af, #e11d48);
+  box-shadow:
+    0 0 24px -4px rgba(244, 63, 94, 0.65),
+    inset 0 1px 0 rgba(255, 255, 255, 0.5);
+  animation: topple 7s infinite;
+  animation-delay: calc(2.2s + var(--d));
+}
+.tile.stand {
+  background: linear-gradient(180deg, #f8fafc, #94a3b8);
+  box-shadow:
+    0 0 20px -6px rgba(226, 232, 240, 0.6),
+    inset 0 1px 0 rgba(255, 255, 255, 0.9);
+}
+.tile.guard {
+  background: linear-gradient(180deg, #7dd3fc, #6366f1);
+  box-shadow:
+    0 0 34px 0 rgba(56, 189, 248, 0.75),
+    inset 0 1px 0 rgba(255, 255, 255, 0.8);
+  animation: hold 7s infinite;
+  animation-delay: 3.15s;
+}
+.tile.guard::before,
+.tile.guard::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: calc(var(--h) * 1.5);
+  height: calc(var(--h) * 1.5);
+  border-radius: 9999px;
+  border: 1.5px solid rgba(125, 211, 252, 0.8);
+  opacity: 0;
+  transform: translate(-50%, -50%) scale(0.2);
+  animation: shock 7s infinite;
+  animation-delay: 3.15s;
+}
+.tile.guard::after {
+  animation-delay: 3.35s;
+}
+
+/* ---------- Domino cards ---------- */
+
+.domino-card {
+  position: relative;
+  overflow: hidden;
+  border-radius: 1.6rem;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.07), rgba(255, 255, 255, 0.02));
+  transition:
+    transform 0.5s cubic-bezier(0.2, 0.8, 0.2, 1),
+    border-color 0.4s,
+    box-shadow 0.5s;
+}
+.domino-card::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(22rem circle at var(--mx, 50%) var(--my, 0%), rgba(56, 189, 248, 0.22), transparent 60%);
+  opacity: 0;
+  transition: opacity 0.4s;
+  pointer-events: none;
+}
+.domino-card:hover {
+  transform: translateY(-10px) rotate(-1.2deg);
+  border-color: rgba(125, 211, 252, 0.55);
+  box-shadow: 0 40px 80px -40px rgba(56, 189, 248, 0.7);
+}
+.domino-card:hover::before {
+  opacity: 1;
+}
+.pips {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 0.7rem;
+  width: 6.2rem;
+  height: 6.2rem;
+}
+.pips i {
+  border-radius: 9999px;
+  background: transparent;
+}
+.pips i[data-on="true"] {
+  background: radial-gradient(circle at 35% 30%, #ffffff, #bae6fd 55%, #38bdf8);
+  box-shadow: 0 0 18px rgba(56, 189, 248, 0.75);
+}
+.domino-card:hover .pips i[data-on="true"] {
+  animation: pip 0.6s cubic-bezier(0.2, 1.6, 0.4, 1) both;
+  animation-delay: calc(var(--i) * 45ms);
+}
+.domino-bar {
+  height: 1px;
+  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.3), transparent);
+}
+
+/* ---------- Outcome stamps ---------- */
+
+.verdict {
+  border: 2px solid currentColor;
+  border-radius: 0.7rem;
+  box-shadow:
+    inset 0 0 0 3px var(--ink),
+    inset 0 0 0 4px currentColor;
+  font-weight: 800;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  transform: rotate(-4deg);
+  transition: transform 0.4s cubic-bezier(0.2, 1.5, 0.4, 1);
+}
+.verdict-card:hover .verdict {
+  transform: rotate(-4deg) scale(1.08);
+}
+
+/* ---------- Buttons ---------- */
+
+.cta-big {
+  position: relative;
+  overflow: hidden;
+  background: linear-gradient(135deg, #38bdf8, #818cf8);
+  box-shadow:
+    0 18px 50px -14px rgba(56, 189, 248, 0.9),
+    inset 0 1px 0 rgba(255, 255, 255, 0.5);
+  transition:
+    transform 0.2s,
+    box-shadow 0.3s;
+}
+.cta-big::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: -60%;
+  width: 40%;
+  background: linear-gradient(100deg, transparent, rgba(255, 255, 255, 0.65), transparent);
+  transform: skewX(-20deg);
+  animation: sweep 3.2s ease-in-out infinite;
+}
+.cta-big:hover {
+  transform: translateY(-2px) scale(1.02);
+  box-shadow:
+    0 26px 70px -14px rgba(56, 189, 248, 1),
+    inset 0 1px 0 rgba(255, 255, 255, 0.5);
+}
+.cta-big .arrow {
+  transition: transform 0.25s;
+}
+.cta-big:hover .arrow {
+  transform: translateX(5px);
+}
+
+/* ---------- Scroll reveal ---------- */
+
+[data-reveal] {
+  opacity: 0;
+  transform: translateY(28px);
+  transition:
+    opacity 0.9s cubic-bezier(0.2, 0.8, 0.2, 1),
+    transform 0.9s cubic-bezier(0.2, 0.8, 0.2, 1);
+  transition-delay: var(--rd, 0ms);
+}
+[data-reveal].in {
+  opacity: 1;
+  transform: none;
+}
+
+/* ---------- Motion ---------- */
+
+@keyframes topple {
+  0% {
+    transform: rotate(0);
+    animation-timing-function: cubic-bezier(0.55, 0, 0.9, 0.45);
+  }
+  7% {
+    transform: rotate(var(--a));
+    animation-timing-function: ease-out;
+  }
+  9% {
+    transform: rotate(calc(var(--a) - 1.5deg));
+  }
+  11%,
+  76% {
+    transform: rotate(var(--a));
+    animation-timing-function: cubic-bezier(0.4, 0, 0.2, 1);
+  }
+  86%,
+  100% {
+    transform: rotate(0);
+  }
+}
+@keyframes hold {
+  0% {
+    transform: rotate(0);
+    filter: brightness(1);
+  }
+  1.5% {
+    transform: rotate(1.6deg);
+    filter: brightness(1.9);
+  }
+  4% {
+    transform: rotate(-0.5deg);
+  }
+  7%,
+  100% {
+    transform: rotate(0);
+    filter: brightness(1);
+  }
+}
+@keyframes shock {
+  0% {
+    opacity: 0.9;
+    transform: translate(-50%, -50%) scale(0.2);
+  }
+  16%,
+  100% {
+    opacity: 0;
+    transform: translate(-50%, -50%) scale(1.5);
+  }
+}
+@keyframes drift-a {
+  to {
+    transform: translate(14rem, 8rem) scale(1.15);
+  }
+}
+@keyframes drift-b {
+  to {
+    transform: translate(-12rem, 12rem) scale(0.9);
+  }
+}
+@keyframes drift-c {
+  to {
+    transform: translate(-10rem, -8rem) scale(1.2);
+  }
+}
+@keyframes word-in {
+  from {
+    opacity: 0;
+    transform: translateY(0.5em) rotate(4deg);
+    filter: blur(8px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+    filter: blur(0);
+  }
+}
+@keyframes sheen {
+  to {
+    background-position: -220% 0;
+  }
+}
+@keyframes sweep {
+  0%,
+  55% {
+    left: -60%;
+  }
+  100% {
+    left: 130%;
+  }
+}
+@keyframes pip {
+  from {
+    transform: scale(0.2);
+  }
+  to {
+    transform: scale(1);
+  }
+}
+
+@media (max-width: 640px) {
+  .chain {
+    --w: 15px;
+  }
+  .chain-label {
+    font-size: 0.625rem;
+    letter-spacing: 0.12em;
+  }
+}

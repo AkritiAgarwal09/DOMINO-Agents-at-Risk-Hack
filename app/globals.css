@@ -378,10 +378,12 @@ body {
   }
 }
 
+/* Motion is switched off for people who ask their system to reduce it, unless
+   the page is marked data-motion="full" (set in app/layout.tsx). */
 @media (prefers-reduced-motion: reduce) {
-  *,
-  *::before,
-  *::after {
+  html:not([data-motion="full"]) *,
+  html:not([data-motion="full"]) *::before,
+  html:not([data-motion="full"]) *::after {
     animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;

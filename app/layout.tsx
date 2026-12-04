@@ -13,14 +13,18 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "Invoice Verifier",
+  title: "Domino",
   description: "Fraud signals for construction materials invoices, before a lender funds them or an insurer pays out on them",
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
+    // data-motion="full" plays the animations even when the system asks for
+    // reduced motion, because the pitch is presented from a Mac with that
+    // setting on. Remove the attribute to respect the setting again.
     <html
       lang="en"
+      data-motion="full"
       className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}
     >
       <body className="min-h-full flex flex-col">{children}</body>
