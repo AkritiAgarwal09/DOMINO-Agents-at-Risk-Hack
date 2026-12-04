@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { SAMPLES } from "@/lib/samples";
-import { RISK_WEIGHT, type Check, type CheckGroup, type CheckStatus, type Decision, type Invoice, type Packet, type Step, type StreamEvent } from "@/lib/types";
+import { RISK_WEIGHT, type CallResult, type Check, type CheckGroup, type CheckStatus, type Decision, type Invoice, type Packet, type Step, type StreamEvent } from "@/lib/types";
 
 // ---------- Labels and colours ----------
 
@@ -23,11 +23,24 @@ const STATUS_ORDER: CheckStatus[] = ["pass", "flag", "fail", "unknown"];
 
 // Packet sections, in the order the pipeline produces them.
 const GROUP_IDS: CheckGroup[] = ["document", "loan_file", "supplier", "project"];
+// The four above go into every packet. The phone confirmation is added when asked for.
+const ALL_GROUPS: CheckGroup[] = [...GROUP_IDS, "callback"];
 const GROUPS: Record<CheckGroup, { title: string; by: string; working: string }> = {
   document: { title: "Document checks", by: "Deterministic rules, no model", working: "Checking the arithmetic" },
   loan_file: { title: "Loan file match", by: "Lender's own records (demo data), deterministic rules, no model", working: "Matching against the loan file" },
   supplier: { title: "Supplier verification", by: "Supplier agent, independent web sources", working: "The supplier agent is gathering evidence" },
   project: { title: "Project verification", by: "Project agent, NYC permit records and independent web sources", working: "The project agent is gathering evidence" },
+  callback: { title: "Phone confirmation", by: "Voice agent calls a number the lender set, never the one on the invoice", working: "The call is in progress" },
+};
+
+const CALL: Record<CallResult["status"], { label: string; cls: string }> = {
+  calling: { label: "On the call", cls: "bg-sky-600 text-white" },
+  confirmed: { label: "Confirmed", cls: "bg-emerald-600 text-white" },
+  denied: { label: "Not confirmed", cls: "bg-rose-600 text-white" },
+  unclear: { label: "No clear answer", cls: "bg-amber-400 text-amber-950" },
+  no_answer: { label: "No answer", cls: "bg-slate-500 text-white" },
+  error: { label: "Call failed", cls: "bg-slate-500 text-white" },
+  skipped: { label: "No call placed", cls: "bg-slate-200 text-slate-700" },
 };
 
 type NodeId = "extract" | CheckGroup | "decision";
@@ -37,9 +50,10 @@ const NODES: Record<NodeId, { title: string; by: string; icon: IconName; agent: 
   loan_file: { title: "Loan file match", by: "Lender's records, no model", icon: "bank", agent: "loan-file" },
   supplier: { title: "Supplier agent", by: "Claude and independent web sources", icon: "truck", agent: "supplier-verifier" },
   project: { title: "Project agent", by: "Claude, NYC permits and the web", icon: "building", agent: "project-verifier" },
+  callback: { title: "Callback agent", by: "Voice agent phones to confirm", icon: "phone", agent: "callback-agent" },
   decision: { title: "Funding decision", by: "Rules: any fail blocks funding", icon: "scale", agent: "funding-decision" },
 };
-const COLUMNS: NodeId[][] = [["extract"], ["document", "loan_file"], ["supplier", "project"], ["decision"]];
+const COLUMNS: NodeId[][] = [["extract"], ["document", "loan_file"], ["supplier", "project"], ["callback", "decision"]];
 
 const AGENT: Record<string, { label: string; cls: string }> = {
   "invoice-extractor": { label: "Extractor", cls: "bg-sky-400/15 text-sky-300 ring-sky-400/30" },
@@ -47,10 +61,11 @@ const AGENT: Record<string, { label: string; cls: string }> = {
   "loan-file": { label: "Loan file", cls: "bg-amber-400/15 text-amber-300 ring-amber-400/30" },
   "supplier-verifier": { label: "Supplier agent", cls: "bg-violet-400/15 text-violet-300 ring-violet-400/30" },
   "project-verifier": { label: "Project agent", cls: "bg-teal-400/15 text-teal-300 ring-teal-400/30" },
+  "callback-agent": { label: "Callback agent", cls: "bg-rose-400/15 text-rose-300 ring-rose-400/30" },
   "funding-decision": { label: "Decision", cls: "bg-white/15 text-white ring-white/30" },
 };
 
-const TOOL_LABEL: Record<string, string> = { web_search: "Web search", nyc_permit_lookup: "NYC permit lookup" };
+const TOOL_LABEL: Record<string, string> = { web_search: "Web search", nyc_permit_lookup: "NYC permit lookup", phone_call: "Phone call", call_result: "Call transcript" };
 const STEP_ICON: Record<Step["kind"], IconName> = { llm: "spark", tool: "search", check: "rules", decision: "scale" };
 
 type Tone = "pass" | "flag" | "fail";
@@ -72,12 +87,17 @@ interface Run {
   invoiceAt: number | null;
   groups: Partial<Record<CheckGroup, GroupResult>>;
   evidence: Packet["evidence"];
+  // Whether this run asked for a phone confirmation, and the call once there is one.
+  wantCall: boolean;
+  call: CallResult | null;
   status: string | null;
   packet: Packet | null;
   error: string | null;
 }
 
-const newRun = (at: number): Run => ({
+const newRun = (at: number, wantCall: boolean): Run => ({
+  wantCall,
+  call: null,
   startedAt: at,
   endedAt: null,
   steps: [],
@@ -98,14 +118,18 @@ function apply(run: Run, ev: StreamEvent, at: number): Run {
       return { ...run, invoice: ev.invoice, invoiceAt: at };
     case "checks":
       return { ...run, groups: { ...run.groups, [ev.group]: { checks: ev.checks, summary: ev.summary, at } }, evidence: { ...run.evidence, ...ev.evidence } };
+    case "call":
+      return { ...run, call: ev.call };
     case "status":
       return { ...run, status: ev.message };
     case "packet": {
       const p = ev.packet;
-      const summaries: Record<CheckGroup, string> = { document: "", loan_file: p.summaries.loanFile, supplier: p.summaries.supplier, project: p.summaries.project };
+      const summaries: Record<CheckGroup, string> = { document: "", loan_file: p.summaries.loanFile, supplier: p.summaries.supplier, project: p.summaries.project, callback: "" };
       const groups = { ...run.groups };
       for (const g of GROUP_IDS) groups[g] ??= { checks: p.checks.filter((c) => c.group === g), summary: summaries[g], at };
-      return { ...run, packet: p, invoice: p.invoice, invoiceAt: run.invoiceAt ?? at, groups, evidence: p.evidence, status: null, endedAt: at };
+      const callChecks = p.checks.filter((c) => c.group === "callback");
+      if (callChecks.length) groups.callback ??= { checks: callChecks, summary: "", at };
+      return { ...run, call: p.callback, packet: p, invoice: p.invoice, invoiceAt: run.invoiceAt ?? at, groups, evidence: p.evidence, status: null, endedAt: at };
     }
     case "error":
       return { ...run, error: ev.message, endedAt: at };
@@ -132,6 +156,17 @@ function nodeView(id: NodeId, run: Run | null, now: number): NodeView {
   if (id === "extract") {
     if (run.invoice) return { state: "done", tone: "pass", note: `${run.invoice.line_items.length} line items read`, elapsedMs: span(run.startedAt, run.invoiceAt), checks: [] };
     return stopped({ state: "running", tone: null, note: "Reading the invoice", elapsedMs: span(run.startedAt, null), checks: [] });
+  }
+
+  if (id === "callback") {
+    const c = run.call;
+    const none: NodeView = { state: "idle", tone: null, note: meta.by, elapsedMs: null, checks: [] };
+    if (!run.wantCall) return { ...none, note: "Off for this run" };
+    if (c?.status === "calling") return stopped({ ...none, state: "running", note: `Calling the ${c.to}` });
+    if (c?.status === "skipped") return { ...none, state: "done", note: "No call placed" };
+    if (c) return { state: "done", tone: c.status === "confirmed" ? "pass" : c.status === "denied" ? "fail" : "flag", note: `${CALL[c.status].label}, ${secs(c.durationMs)} call`, elapsedMs: null, checks: run.groups.callback?.checks ?? [] };
+    const ready = GROUP_IDS.every((g) => run.groups[g]);
+    return stopped({ ...none, state: ready ? "running" : "waiting", note: ready ? "Placing the call" : "Calls once the checks are in" });
   }
 
   if (id === "decision") {
@@ -207,9 +242,10 @@ function useCountUp(target: number, ms = 700) {
   return Math.round(value);
 }
 
-type IconName = "check" | "x" | "flag" | "help" | "search" | "doc" | "rules" | "bank" | "truck" | "building" | "scale" | "spark" | "shield" | "alert" | "upload";
+type IconName = "phone" | "check" | "x" | "flag" | "help" | "search" | "doc" | "rules" | "bank" | "truck" | "building" | "scale" | "spark" | "shield" | "alert" | "upload";
 
 const ICONS: Record<IconName, ReactNode> = {
+  phone: <path d="M5 4h4l2 5-2.5 1.5a11 11 0 0 0 5 5L15 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 6a2 2 0 0 1 2-2" />,
   check: <path d="M5 12.5l4.5 4.5L19 7.5" />,
   x: <path d="M6 6l12 12M18 6L6 18" />,
   flag: (
@@ -303,20 +339,22 @@ export default function Home() {
   const [run, setRun] = useState<Run | null>(null);
   // The invoice card folds down once a run starts, so the live feed is in view.
   const [editing, setEditing] = useState(true);
+  // Phone confirmation is opt-in: it rings a real phone.
+  const [call, setCall] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
 
   const running = !!run && run.endedAt == null;
   const now = useNow(running);
 
   async function start() {
-    setRun(newRun(Date.now()));
+    setRun(newRun(Date.now(), call));
     setEditing(false);
     const push = (ev: StreamEvent) => {
       const at = Date.now();
       setRun((r) => r && apply(r, ev, at));
     };
     try {
-      const body = file ? { file: await readFile(file) } : { text };
+      const body = { ...(file ? { file: await readFile(file) } : { text }), call };
       const res = await fetch("/api/verify", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
       if (!res.ok || !res.body) {
         const j = await res.json().catch(() => null);
@@ -432,6 +470,11 @@ export default function Home() {
                   <Icon name="upload" />
                   <span className="max-w-[14rem] truncate">{file ? file.name : "Upload a PDF or image"}</span>
                   <input ref={fileRef} type="file" accept="application/pdf,image/png,image/jpeg,image/webp,image/gif" onChange={(e) => setFile(e.target.files?.[0] ?? null)} className="sr-only" />
+                </label>
+                <label className="flex cursor-pointer items-center gap-2 text-xs text-slate-300" title="A voice agent rings the lender's verification number at the end of the run and asks whether the supplier issued this invoice.">
+                  <input type="checkbox" checked={call} onChange={(e) => setCall(e.target.checked)} disabled={running} className="h-4 w-4 accent-sky-400" />
+                  <Icon name="phone" />
+                  Call to confirm
                 </label>
                 <button type="button" onClick={start} disabled={running || (!file && !text.trim())} className="cta flex items-center gap-2 rounded-xl px-5 py-2.5 text-sm font-semibold text-slate-950">
                   {running ? (
@@ -573,7 +616,7 @@ function Feed({ run, now }: { run: Run | null; now: number }) {
     if (el) el.scrollTo({ top: el.scrollHeight, behavior: "smooth" });
   }, [steps.length]);
 
-  const working = run ? (["extract", "supplier", "project", "decision"] as NodeId[]).filter((id) => nodeView(id, run, now).state === "running") : [];
+  const working = run ? (["extract", "supplier", "project", "callback", "decision"] as NodeId[]).filter((id) => nodeView(id, run, now).state === "running") : [];
   const failed = steps.filter((s) => s.status === "error").length;
 
   return (
@@ -641,7 +684,7 @@ function StepRow({ step: s }: { step: Step }) {
 function PacketView({ run, now }: { run: Run | null; now: number }) {
   const inv = run?.invoice ?? null;
   const packet = run?.packet ?? null;
-  const checks = GROUP_IDS.flatMap((g) => run?.groups[g]?.checks ?? []);
+  const checks = ALL_GROUPS.flatMap((g) => run?.groups[g]?.checks ?? []);
   const risk = packet?.riskScore ?? Math.min(100, checks.reduce((s, c) => s + RISK_WEIGHT[c.status], 0));
   const sectionsIn = GROUP_IDS.filter((g) => run?.groups[g]).length;
   const decision = packet ? DECISION[packet.decision] : null;
@@ -716,6 +759,7 @@ function PacketView({ run, now }: { run: Run | null; now: number }) {
       {GROUP_IDS.map((g) => (
         <Section key={g} id={g} run={run} now={now} />
       ))}
+      {run?.wantCall && <CallSection run={run} />}
 
       {packet && (
         <div className="rise space-y-3 px-6 py-4">
@@ -903,6 +947,55 @@ function Section({ id, run, now }: { id: CheckGroup; run: Run | null; now: numbe
               </tbody>
             </table>
           </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function CallSection({ run }: { run: Run }) {
+  const c = run.call;
+  const check = run.groups.callback?.checks[0];
+  const live = run.endedAt == null;
+  return (
+    <div className="border-b border-slate-900/10">
+      <div className="flex items-start justify-between gap-3 px-6 pt-4">
+        <div className="min-w-0">
+          <h3 className="flex items-center gap-2 text-sm font-semibold">
+            <Icon name="phone" className="h-4 w-4 text-slate-500" />
+            {GROUPS.callback.title}
+          </h3>
+          <p className="text-xs text-slate-500">{GROUPS.callback.by}</p>
+        </div>
+        {c && <span className={`pop shrink-0 rounded-md px-2 py-0.5 text-xs font-semibold ${CALL[c.status].cls}`}>{CALL[c.status].label}</span>}
+      </div>
+      {!c ? (
+        <p className="px-6 pb-4 pt-3 text-xs text-slate-400">{live ? "The call is placed once the other checks are in." : "Did not run."}</p>
+      ) : c.status === "calling" ? (
+        <p className="flex items-center gap-2 px-6 pb-4 pt-3 text-xs font-medium text-sky-700">
+          <Dots />
+          {live ? `${c.note}. Waiting for the call to end.` : "The run stopped before the call ended."}
+        </p>
+      ) : (
+        <div className="pb-3">
+          {check ? (
+            <ul className="mt-2">
+              <CheckRow check={check} i={0} />
+            </ul>
+          ) : (
+            <p className="rise px-6 pt-2 text-sm text-slate-700">{c.note}</p>
+          )}
+          {c.transcript.length > 0 && (
+            <div className="rise mx-6 mt-1 space-y-1 rounded-lg border border-slate-900/10 bg-white/50 px-4 py-3 text-xs">
+              <p className="font-semibold">Call transcript</p>
+              {c.transcript.map((t, i) => (
+                <p key={i} className="text-slate-700">
+                  <span className="font-semibold text-slate-500">{t.role === "agent" ? "Agent" : "Person"}: </span>
+                  {t.text}
+                </p>
+              ))}
+            </div>
+          )}
         </div>
       )}
     </div>

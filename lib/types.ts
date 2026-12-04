@@ -89,7 +89,7 @@ export type CheckStatus = "pass" | "flag" | "fail" | "unknown";
 // Points each check status adds to the risk score. Shared by the decision rules
 // and the live score in the UI.
 export const RISK_WEIGHT: Record<CheckStatus, number> = { pass: 0, unknown: 8, flag: 15, fail: 35 };
-export type CheckGroup = "document" | "loan_file" | "supplier" | "project";
+export type CheckGroup = "document" | "loan_file" | "supplier" | "project" | "callback";
 
 export interface Check {
   group: CheckGroup;
@@ -128,6 +128,18 @@ export interface LoanFileMatch {
 
 export type Decision = "approve" | "review" | "reject";
 
+// The phone call that asks whether the supplier issued the invoice.
+// "calling" is only seen while the call is on. "skipped" means no call was placed.
+export interface CallResult {
+  status: "calling" | "confirmed" | "denied" | "unclear" | "no_answer" | "error" | "skipped";
+  // Who was rung, with the number cut down to its last four digits.
+  to: string;
+  note: string;
+  transcript: { role: "agent" | "person"; text: string }[];
+  conversationId: string | null;
+  durationMs: number;
+}
+
 export interface Step {
   id: string;
   agent: string;
@@ -151,6 +163,8 @@ export interface Packet {
   summaries: { supplier: string; project: string; loanFile: string };
   // The records the checks were run against, kept with the packet.
   evidence: { loanFile: LoanFileMatch | null; permits: PermitRecord[]; permitSources: string[] };
+  // Null when the run did not ask for a phone confirmation.
+  callback: CallResult | null;
   steps: Step[];
   prism: { enabled: boolean; sent: number; errors: string[] };
   durationMs: number;
@@ -162,6 +176,7 @@ export type StreamEvent =
   | { type: "step"; step: Step }
   | { type: "invoice"; invoice: Invoice }
   | { type: "checks"; group: CheckGroup; checks: Check[]; summary: string; evidence?: Partial<Packet["evidence"]> }
+  | { type: "call"; call: CallResult }
   | { type: "status"; message: string }
   | { type: "packet"; packet: Packet }
   | { type: "error"; message: string };
