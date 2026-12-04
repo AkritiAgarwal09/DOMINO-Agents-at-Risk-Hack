@@ -1,9 +1,9 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode, type RefObject } from "react";
 import { SAMPLES } from "@/lib/samples";
-import { RISK_WEIGHT, type Check, type CheckGroup, type CheckStatus, type Decision, type Invoice, type Packet, type Step, type StreamEvent } from "@/lib/types";
+import { RISK_WEIGHT, type CallResult, type Check, type CheckGroup, type CheckStatus, type Decision, type Invoice, type Packet, type Step, type StreamEvent } from "@/lib/types";
 
 // ---------- Labels and colours ----------
 
@@ -23,11 +23,24 @@ const STATUS_ORDER: CheckStatus[] = ["pass", "flag", "fail", "unknown"];
 
 // Packet sections, in the order the pipeline produces them.
 const GROUP_IDS: CheckGroup[] = ["document", "loan_file", "supplier", "project"];
+// The four above go into every packet. The phone confirmation is added when asked for.
+const ALL_GROUPS: CheckGroup[] = [...GROUP_IDS, "callback"];
 const GROUPS: Record<CheckGroup, { title: string; by: string; working: string }> = {
   document: { title: "Document checks", by: "Deterministic rules, no model", working: "Checking the arithmetic" },
   loan_file: { title: "Loan file match", by: "Lender's own records (demo data), deterministic rules, no model", working: "Matching against the loan file" },
   supplier: { title: "Supplier verification", by: "Supplier agent, independent web sources", working: "The supplier agent is gathering evidence" },
   project: { title: "Project verification", by: "Project agent, NYC permit records and independent web sources", working: "The project agent is gathering evidence" },
+  callback: { title: "Phone confirmation", by: "Voice agent calls a number the lender set, never the one on the invoice", working: "The call is in progress" },
+};
+
+const CALL: Record<CallResult["status"], { label: string; cls: string }> = {
+  calling: { label: "On the call", cls: "bg-sky-600 text-white" },
+  confirmed: { label: "Confirmed", cls: "bg-emerald-600 text-white" },
+  denied: { label: "Not confirmed", cls: "bg-rose-600 text-white" },
+  unclear: { label: "No clear answer", cls: "bg-amber-400 text-amber-950" },
+  no_answer: { label: "No answer", cls: "bg-slate-500 text-white" },
+  error: { label: "Call failed", cls: "bg-slate-500 text-white" },
+  skipped: { label: "No call placed", cls: "bg-slate-200 text-slate-700" },
 };
 
 type NodeId = "extract" | CheckGroup | "decision";
@@ -37,9 +50,10 @@ const NODES: Record<NodeId, { title: string; by: string; icon: IconName; agent: 
   loan_file: { title: "Loan file match", by: "Lender's records, no model", icon: "bank", agent: "loan-file" },
   supplier: { title: "Supplier agent", by: "Claude and independent web sources", icon: "truck", agent: "supplier-verifier" },
   project: { title: "Project agent", by: "Claude, NYC permits and the web", icon: "building", agent: "project-verifier" },
+  callback: { title: "Callback agent", by: "Voice agent phones to confirm", icon: "phone", agent: "callback-agent" },
   decision: { title: "Funding decision", by: "Rules: any fail blocks funding", icon: "scale", agent: "funding-decision" },
 };
-const COLUMNS: NodeId[][] = [["extract"], ["document", "loan_file"], ["supplier", "project"], ["decision"]];
+const COLUMNS: NodeId[][] = [["extract"], ["document", "loan_file"], ["supplier", "project"], ["callback", "decision"]];
 
 const AGENT: Record<string, { label: string; cls: string }> = {
   "invoice-extractor": { label: "Extractor", cls: "bg-sky-400/15 text-sky-300 ring-sky-400/30" },
@@ -47,13 +61,28 @@ const AGENT: Record<string, { label: string; cls: string }> = {
   "loan-file": { label: "Loan file", cls: "bg-amber-400/15 text-amber-300 ring-amber-400/30" },
   "supplier-verifier": { label: "Supplier agent", cls: "bg-violet-400/15 text-violet-300 ring-violet-400/30" },
   "project-verifier": { label: "Project agent", cls: "bg-teal-400/15 text-teal-300 ring-teal-400/30" },
+  "callback-agent": { label: "Callback agent", cls: "bg-rose-400/15 text-rose-300 ring-rose-400/30" },
   "funding-decision": { label: "Decision", cls: "bg-white/15 text-white ring-white/30" },
 };
 
-const TOOL_LABEL: Record<string, string> = { web_search: "Web search", nyc_permit_lookup: "NYC permit lookup" };
+const TOOL_LABEL: Record<string, string> = { web_search: "Web search", nyc_permit_lookup: "NYC permit lookup", phone_call: "Phone call", call_result: "Call transcript" };
 const STEP_ICON: Record<Step["kind"], IconName> = { llm: "spark", tool: "search", check: "rules", decision: "scale" };
 
 type Tone = "pass" | "flag" | "fail";
+
+// The invoice sheet in the air between its card and the Domino tile: where it
+// starts, its size, and where and how small it ends.
+interface Flight {
+  id: number;
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  tx: number;
+  ty: number;
+  s: number;
+}
+const FLIGHT_MS = 900;
 type NodeState = "idle" | "waiting" | "running" | "done" | "error";
 
 // ---------- Run state ----------
@@ -72,12 +101,17 @@ interface Run {
   invoiceAt: number | null;
   groups: Partial<Record<CheckGroup, GroupResult>>;
   evidence: Packet["evidence"];
+  // Whether this run asked for a phone confirmation, and the call once there is one.
+  wantCall: boolean;
+  call: CallResult | null;
   status: string | null;
   packet: Packet | null;
   error: string | null;
 }
 
-const newRun = (at: number): Run => ({
+const newRun = (at: number, wantCall: boolean): Run => ({
+  wantCall,
+  call: null,
   startedAt: at,
   endedAt: null,
   steps: [],
@@ -98,14 +132,18 @@ function apply(run: Run, ev: StreamEvent, at: number): Run {
       return { ...run, invoice: ev.invoice, invoiceAt: at };
     case "checks":
       return { ...run, groups: { ...run.groups, [ev.group]: { checks: ev.checks, summary: ev.summary, at } }, evidence: { ...run.evidence, ...ev.evidence } };
+    case "call":
+      return { ...run, call: ev.call };
     case "status":
       return { ...run, status: ev.message };
     case "packet": {
       const p = ev.packet;
-      const summaries: Record<CheckGroup, string> = { document: "", loan_file: p.summaries.loanFile, supplier: p.summaries.supplier, project: p.summaries.project };
+      const summaries: Record<CheckGroup, string> = { document: "", loan_file: p.summaries.loanFile, supplier: p.summaries.supplier, project: p.summaries.project, callback: "" };
       const groups = { ...run.groups };
       for (const g of GROUP_IDS) groups[g] ??= { checks: p.checks.filter((c) => c.group === g), summary: summaries[g], at };
-      return { ...run, packet: p, invoice: p.invoice, invoiceAt: run.invoiceAt ?? at, groups, evidence: p.evidence, status: null, endedAt: at };
+      const callChecks = p.checks.filter((c) => c.group === "callback");
+      if (callChecks.length) groups.callback ??= { checks: callChecks, summary: "", at };
+      return { ...run, call: p.callback, packet: p, invoice: p.invoice, invoiceAt: run.invoiceAt ?? at, groups, evidence: p.evidence, status: null, endedAt: at };
     }
     case "error":
       return { ...run, error: ev.message, endedAt: at };
@@ -132,6 +170,17 @@ function nodeView(id: NodeId, run: Run | null, now: number): NodeView {
   if (id === "extract") {
     if (run.invoice) return { state: "done", tone: "pass", note: `${run.invoice.line_items.length} line items read`, elapsedMs: span(run.startedAt, run.invoiceAt), checks: [] };
     return stopped({ state: "running", tone: null, note: "Reading the invoice", elapsedMs: span(run.startedAt, null), checks: [] });
+  }
+
+  if (id === "callback") {
+    const c = run.call;
+    const none: NodeView = { state: "idle", tone: null, note: meta.by, elapsedMs: null, checks: [] };
+    if (!run.wantCall) return { ...none, note: "Off for this run" };
+    if (c?.status === "calling") return stopped({ ...none, state: "running", note: `Calling the ${c.to}` });
+    if (c?.status === "skipped") return { ...none, state: "done", note: "No call placed" };
+    if (c) return { state: "done", tone: c.status === "confirmed" ? "pass" : c.status === "denied" ? "fail" : "flag", note: `${CALL[c.status].label}, ${secs(c.durationMs)} call`, elapsedMs: null, checks: run.groups.callback?.checks ?? [] };
+    const ready = GROUP_IDS.every((g) => run.groups[g]);
+    return stopped({ ...none, state: ready ? "running" : "waiting", note: ready ? "Placing the call" : "Calls once the checks are in" });
   }
 
   if (id === "decision") {
@@ -207,9 +256,10 @@ function useCountUp(target: number, ms = 700) {
   return Math.round(value);
 }
 
-type IconName = "check" | "x" | "flag" | "help" | "search" | "doc" | "rules" | "bank" | "truck" | "building" | "scale" | "spark" | "shield" | "alert" | "upload";
+type IconName = "phone" | "check" | "x" | "flag" | "help" | "search" | "doc" | "rules" | "bank" | "truck" | "building" | "scale" | "spark" | "shield" | "alert" | "upload";
 
 const ICONS: Record<IconName, ReactNode> = {
+  phone: <path d="M5 4h4l2 5-2.5 1.5a11 11 0 0 0 5 5L15 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 6a2 2 0 0 1 2-2" />,
   check: <path d="M5 12.5l4.5 4.5L19 7.5" />,
   x: <path d="M6 6l12 12M18 6L6 18" />,
   flag: (
@@ -301,23 +351,61 @@ export default function Home() {
   const [sampleId, setSampleId] = useState<string | null>(SAMPLES[0].id);
   const [file, setFile] = useState<File | null>(null);
   const [run, setRun] = useState<Run | null>(null);
-  // The invoice card folds down once a run starts, so the live feed is in view.
-  const [editing, setEditing] = useState(true);
+  // Phone confirmation is opt-in: it rings a real phone.
+  const [call, setCall] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
+  // The invoice is shown laid out as a document, or as plain text to edit or paste over.
+  const [raw, setRaw] = useState(false);
+  const fileUrl = useMemo(() => (file ? URL.createObjectURL(file) : null), [file]);
+  // The invoice sheet leaves its card and goes into the Domino tile when a run starts.
+  const cardRef = useRef<HTMLDivElement>(null);
+  const sheetRef = useRef<HTMLDivElement>(null);
+  const tileRef = useRef<HTMLSpanElement>(null);
+  const [flight, setFlight] = useState<Flight | null>(null);
+  const [caught, setCaught] = useState(0);
+  const landing = useRef(0);
+  const request = useRef<AbortController | null>(null);
 
   const running = !!run && run.endedAt == null;
   const now = useNow(running);
 
+  // Sends a copy of the invoice sheet from its card into the Domino tile.
+  function launch(id: number) {
+    const from = (sheetRef.current ?? cardRef.current)?.getBoundingClientRect();
+    const to = tileRef.current?.getBoundingClientRect();
+    if (!from || !to) return;
+    const h = Math.max(from.height, 180);
+    const s = Math.min(to.width / from.width, to.height / h);
+    setFlight({ id, x: from.left, y: from.top, w: from.width, h, s, tx: to.left + (to.width - from.width * s) / 2, ty: to.top + (to.height - h * s) / 2 });
+    clearTimeout(landing.current);
+    landing.current = window.setTimeout(() => {
+      setFlight(null);
+      setCaught(id);
+    }, FLIGHT_MS);
+  }
+
+  // Back to the start: the invoice is on the table again and nothing has run.
+  function reset() {
+    request.current?.abort();
+    clearTimeout(landing.current);
+    setFlight(null);
+    setRun(null);
+  }
+
   async function start() {
-    setRun(newRun(Date.now()));
-    setEditing(false);
+    const id = Date.now();
+    request.current?.abort();
+    const ctl = (request.current = new AbortController());
+    launch(id);
+    setRun(newRun(id, call));
+    // Events from a run that was reset or replaced are dropped.
     const push = (ev: StreamEvent) => {
       const at = Date.now();
-      setRun((r) => r && apply(r, ev, at));
+      setRun((r) => (r?.startedAt === id ? apply(r, ev, at) : r));
     };
     try {
-      const body = file ? { file: await readFile(file) } : { text };
-      const res = await fetch("/api/verify", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+      const body = { ...(file ? { file: await readFile(file) } : { text }), call };
+      const res = await fetch("/api/verify", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body), signal: ctl.signal });
       if (!res.ok || !res.body) {
         const j = await res.json().catch(() => null);
         throw new Error(j?.error ?? `Request failed (${res.status})`);
@@ -334,15 +422,15 @@ export default function Home() {
         for (const line of lines) if (line.trim()) push(JSON.parse(line) as StreamEvent);
       }
     } catch (e) {
-      push({ type: "error", message: e instanceof Error ? e.message : String(e) });
+      if (!ctl.signal.aborted) push({ type: "error", message: e instanceof Error ? e.message : String(e) });
     } finally {
       const at = Date.now();
-      setRun((r) => (r && r.endedAt == null ? { ...r, endedAt: at, error: r.error ?? "The connection closed before the packet was finished." } : r));
+      setRun((r) => (r?.startedAt === id && r.endedAt == null ? { ...r, endedAt: at, error: r.error ?? "The connection closed before the packet was finished." } : r));
     }
   }
 
-  const scanning = running && !run?.invoice;
-  const folded = !!run && !editing;
+  // Once a run starts the invoice is inside Domino, and its card folds down to one line.
+  const folded = !!run;
   const source = file ? file.name : (SAMPLES.find((s) => s.id === sampleId)?.label ?? "Pasted invoice");
 
   return (
@@ -370,19 +458,19 @@ export default function Home() {
       </header>
 
       <main className="mx-auto max-w-[92rem] space-y-5 px-5 py-5">
-        <Flow run={run} now={now} />
+        <Flow run={flight ? null : run} now={now} tileRef={tileRef} caught={caught} />
 
-        <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)]">
+        <div className={`grid items-start gap-5 ${run ? "lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)]" : "lg:grid-cols-2"}`}>
           <section className="space-y-5">
-            <div className="panel rounded-2xl p-4">
+            <div ref={cardRef} className="panel rounded-2xl p-4">
               <div className="flex items-center justify-between">
                 <h2 className="min-w-0 truncate text-sm font-semibold text-white">
                   Invoice{folded && <span className="font-normal text-slate-400"> · {source}</span>}
                 </h2>
                 {folded ? (
                   <span className="flex shrink-0 gap-2">
-                    <button type="button" disabled={running} onClick={() => setEditing(true)} className="rounded-lg border border-white/10 px-2.5 py-1 text-xs text-slate-300 hover:border-white/30 disabled:cursor-not-allowed disabled:opacity-50">
-                      Change invoice
+                    <button type="button" onClick={reset} className="rounded-lg border border-white/20 px-2.5 py-1 text-xs font-semibold text-slate-200 hover:border-white/50">
+                      Reset
                     </button>
                     <button type="button" disabled={running} onClick={start} className="rounded-lg border border-sky-400/50 bg-sky-400/10 px-2.5 py-1 text-xs font-semibold text-sky-200 hover:border-sky-300 disabled:cursor-not-allowed disabled:opacity-50">
                       {running ? "Verifying" : "Verify again"}
@@ -392,46 +480,38 @@ export default function Home() {
                   <span className="text-xs text-slate-400">Untrusted input. Nothing printed on it counts as evidence.</span>
                 )}
               </div>
-              <div className={`mt-3 grid grid-cols-2 gap-2 ${folded ? "hidden" : ""}`}>
+              <div className={`mt-3 flex flex-wrap gap-2 ${folded ? "hidden" : ""}`}>
                 {SAMPLES.map((s) => {
                   const on = sampleId === s.id && !file;
                   return (
                     <button
                       key={s.id}
                       type="button"
-                      disabled={running}
+                      title={s.hint}
                       onClick={() => {
                         setText(s.text);
                         setSampleId(s.id);
                         setFile(null);
+                        setRaw(false);
                         if (fileRef.current) fileRef.current.value = "";
                       }}
-                      className={`rounded-xl border px-3 py-2 text-left transition disabled:cursor-not-allowed disabled:opacity-60 ${on ? "border-sky-400/70 bg-sky-400/10" : "border-white/10 bg-white/[0.03] hover:border-white/30"}`}
+                      className={`rounded-full border px-3 py-1.5 text-xs font-semibold transition ${on ? "border-sky-400/70 bg-sky-400/15 text-white" : "border-white/10 bg-white/[0.03] text-slate-300 hover:border-white/30"}`}
                     >
-                      <span className="block text-xs font-semibold text-white">{s.label}</span>
-                      <span className="mt-0.5 line-clamp-2 block text-[11px] leading-snug text-slate-400">{s.hint}</span>
+                      {s.label}
                     </button>
                   );
                 })}
-              </div>
-              <div className={`relative mt-3 overflow-hidden rounded-xl border border-white/10 ${scanning ? "scan" : ""}`}>
-                <textarea
-                  value={file ? `Uploaded file: ${file.name}` : text}
-                  onChange={(e) => {
-                    setText(e.target.value);
-                    setSampleId(null);
-                  }}
-                  disabled={!!file || running}
-                  spellCheck={false}
-                  className={`block w-full resize-none bg-slate-950/60 p-3 font-mono text-xs leading-relaxed text-slate-300 transition-[height] duration-500 focus:outline-none ${folded ? "h-24" : "h-72"}`}
-                  placeholder="Paste invoice text here"
-                />
               </div>
               <div className={`mt-3 flex flex-wrap items-center justify-between gap-3 ${folded ? "hidden" : ""}`}>
                 <label className="flex cursor-pointer items-center gap-2 rounded-lg border border-white/10 bg-white/[0.03] px-3 py-2 text-xs text-slate-300 hover:border-white/30">
                   <Icon name="upload" />
                   <span className="max-w-[14rem] truncate">{file ? file.name : "Upload a PDF or image"}</span>
                   <input ref={fileRef} type="file" accept="application/pdf,image/png,image/jpeg,image/webp,image/gif" onChange={(e) => setFile(e.target.files?.[0] ?? null)} className="sr-only" />
+                </label>
+                <label className="flex cursor-pointer items-center gap-2 text-xs text-slate-300" title="A voice agent rings the lender's verification number at the end of the run and asks whether the supplier issued this invoice.">
+                  <input type="checkbox" checked={call} onChange={(e) => setCall(e.target.checked)} disabled={running} className="h-4 w-4 accent-sky-400" />
+                  <Icon name="phone" />
+                  Call to confirm
                 </label>
                 <button type="button" onClick={start} disabled={running || (!file && !text.trim())} className="cta flex items-center gap-2 rounded-xl px-5 py-2.5 text-sm font-semibold text-slate-950">
                   {running ? (
@@ -445,6 +525,31 @@ export default function Home() {
                   )}
                 </button>
               </div>
+              {!folded && (
+                <div ref={sheetRef} className="sheet rise relative mt-3 h-[clamp(20rem,calc(100vh-29rem),42rem)] overflow-hidden rounded-lg">
+                  {file && fileUrl ? (
+                    <FilePreview file={file} url={fileUrl} />
+                  ) : raw || !text.trim() ? (
+                    <textarea
+                      value={text}
+                      onChange={(e) => {
+                        setText(e.target.value);
+                        setSampleId(null);
+                      }}
+                      spellCheck={false}
+                      className="block h-full w-full resize-none bg-transparent px-7 py-6 font-mono text-xs leading-relaxed text-slate-800 placeholder:text-slate-400 focus:outline-none"
+                      placeholder="Paste invoice text here"
+                    />
+                  ) : (
+                    <InvoiceDoc text={text} />
+                  )}
+                  {!file && text.trim() && (
+                    <button type="button" onClick={() => setRaw(!raw)} className="absolute right-3 bottom-3 rounded-md border border-slate-900/15 bg-white/80 px-2.5 py-1 text-[11px] font-semibold text-slate-600 shadow-sm hover:border-slate-900/40">
+                      {raw ? "Done" : "Edit text"}
+                    </button>
+                  )}
+                </div>
+              )}
             </div>
 
             <Feed run={run} now={now} />
@@ -464,19 +569,83 @@ export default function Home() {
           </section>
         </div>
       </main>
-      <footer className="mx-auto flex w-full max-w-[92rem] flex-wrap items-center justify-between gap-3 border-t border-white/10 px-5 py-5 text-sm text-slate-400">
-        <p>Traced and guarded by PRISM. Sources found with Tavily. Landed through the Merget queue.</p>
-        <Link href="/how-it-works" className="rounded-full border border-sky-400/40 bg-sky-400/10 px-4 py-1.5 font-medium text-sky-200 hover:border-sky-300 hover:text-white">
-          How it works, and the record →
-        </Link>
-      </footer>
+
+      {flight && (
+        <div
+          key={flight.id}
+          aria-hidden
+          className="flight sheet overflow-hidden rounded-lg"
+          style={
+            {
+              width: flight.w,
+              height: flight.h,
+              animationDuration: `${FLIGHT_MS}ms`,
+              "--from": `translate(${flight.x}px, ${flight.y}px) scale(1)`,
+              "--lift": `translate(${flight.x}px, ${flight.y - 20}px) scale(1.03)`,
+              "--to": `translate(${flight.tx}px, ${flight.ty}px) scale(${flight.s})`,
+            } as CSSProperties
+          }
+        >
+          {file && fileUrl && file.type !== "application/pdf" ? (
+            <FilePreview file={file} url={fileUrl} />
+          ) : (
+            <InvoiceDoc text={file ? file.name : text} />
+          )}
+        </div>
+      )}
     </div>
   );
 }
 
+// Invoice text laid out as a document: the first block is the supplier's
+// letterhead, and the rest keeps its own columns. Nothing is parsed or dropped
+// except the bare "INVOICE" title line, which the letterhead already shows.
+function InvoiceDoc({ text }: { text: string }) {
+  const lines = text.trim().split("\n");
+  const gap = lines.findIndex((l) => !l.trim());
+  const head = lines.slice(0, gap < 0 ? 1 : gap);
+  const body = lines
+    .slice(head.length)
+    .filter((l) => l.trim() !== "INVOICE")
+    .join("\n")
+    .replace(/\n{3,}/g, "\n\n")
+    .trim()
+    .split("\n");
+  const style = (l: string) => (/^total due/i.test(l.trim()) ? "mt-1 border-t border-slate-900/30 pt-1 text-[13px] font-bold text-slate-950" : /^(bill to|ship to|qty\s)/i.test(l.trim()) ? "font-semibold tracking-wide text-slate-500" : /^\*\*\*/.test(l.trim()) ? "font-bold" : "");
+  return (
+    <div className="h-full overflow-auto px-7 py-6 text-slate-800">
+      <div className="flex items-start justify-between gap-6 border-b-2 border-slate-900/80 pb-3">
+        <div className="min-w-0">
+          <p className="text-lg leading-tight font-bold tracking-tight text-slate-950">{head[0]}</p>
+          {head.slice(1).map((l, i) => (
+            <p key={i} className="mt-0.5 text-xs text-slate-600">
+              {l}
+            </p>
+          ))}
+        </div>
+        <p className="shrink-0 text-2xl font-light tracking-[0.25em] text-slate-400">INVOICE</p>
+      </div>
+      <pre className="mt-4 w-max min-w-full font-mono text-xs leading-relaxed">
+        {body.map((l, i) => (
+          <span key={i} className={`block ${style(l)}`}>
+            {l || " "}
+          </span>
+        ))}
+      </pre>
+    </div>
+  );
+}
+
+// An uploaded invoice, shown as the document it is.
+function FilePreview({ file, url }: { file: File; url: string }) {
+  if (file.type === "application/pdf") return <iframe src={`${url}#toolbar=0&navpanes=0`} title={file.name} className="block h-full w-full" />;
+  // eslint-disable-next-line @next/next/no-img-element -- a local object URL, nothing for next/image to optimise
+  return <img src={url} alt={file.name} className="block h-full w-full object-contain" />;
+}
+
 // ---------- Pipeline strip ----------
 
-function Flow({ run, now }: { run: Run | null; now: number }) {
+function Flow({ run, now, tileRef, caught }: { run: Run | null; now: number; tileRef: RefObject<HTMLSpanElement | null>; caught: number }) {
   const views = Object.fromEntries((Object.keys(NODES) as NodeId[]).map((id) => [id, nodeView(id, run, now)])) as Record<NodeId, NodeView>;
   const live = !!run && run.endedAt == null;
   const total = run ? Math.max(0, (run.endedAt ?? now) - run.startedAt) : 0;
@@ -516,9 +685,19 @@ function Flow({ run, now }: { run: Run | null; now: number }) {
         </ul>
       </div>
 
-      <div className="mt-4 grid items-center gap-3 lg:grid-cols-[minmax(0,1fr)_2rem_minmax(0,1fr)_2rem_minmax(0,1.2fr)_2rem_minmax(0,1fr)] lg:gap-2">
-        {COLUMNS.map((col, i) => (
-          <FlowColumn key={col.join()} wire={i > 0 ? wire(col) : null}>
+      <div className="mt-4 grid items-center gap-3 lg:grid-cols-[auto_2rem_minmax(0,1fr)_2rem_minmax(0,1fr)_2rem_minmax(0,1.2fr)_2rem_minmax(0,1fr)] lg:gap-2">
+        {/* The Domino tile. The invoice goes in here, and the tile rocks when it lands. */}
+        <div className="flex items-center justify-center gap-3 lg:flex-col lg:gap-2 lg:px-2">
+          <span ref={tileRef} className="inline-block">
+            <span key={caught} className="intake" data-caught={caught > 0}>
+              <i />
+              <i />
+            </span>
+          </span>
+          <span className="text-[10px] font-semibold tracking-[0.2em] text-sky-300 uppercase">Domino</span>
+        </div>
+        {COLUMNS.map((col) => (
+          <FlowColumn key={col.join()} wire={wire(col)}>
             {col.map((id) => (
               <FlowNode key={id} id={id} view={views[id]} />
             ))}
@@ -579,7 +758,7 @@ function Feed({ run, now }: { run: Run | null; now: number }) {
     if (el) el.scrollTo({ top: el.scrollHeight, behavior: "smooth" });
   }, [steps.length]);
 
-  const working = run ? (["extract", "supplier", "project", "decision"] as NodeId[]).filter((id) => nodeView(id, run, now).state === "running") : [];
+  const working = run ? (["extract", "supplier", "project", "callback", "decision"] as NodeId[]).filter((id) => nodeView(id, run, now).state === "running") : [];
   const failed = steps.filter((s) => s.status === "error").length;
 
   return (
@@ -647,7 +826,7 @@ function StepRow({ step: s }: { step: Step }) {
 function PacketView({ run, now }: { run: Run | null; now: number }) {
   const inv = run?.invoice ?? null;
   const packet = run?.packet ?? null;
-  const checks = GROUP_IDS.flatMap((g) => run?.groups[g]?.checks ?? []);
+  const checks = ALL_GROUPS.flatMap((g) => run?.groups[g]?.checks ?? []);
   const risk = packet?.riskScore ?? Math.min(100, checks.reduce((s, c) => s + RISK_WEIGHT[c.status], 0));
   const sectionsIn = GROUP_IDS.filter((g) => run?.groups[g]).length;
   const decision = packet ? DECISION[packet.decision] : null;
@@ -722,6 +901,7 @@ function PacketView({ run, now }: { run: Run | null; now: number }) {
       {GROUP_IDS.map((g) => (
         <Section key={g} id={g} run={run} now={now} />
       ))}
+      {run?.wantCall && <CallSection run={run} />}
 
       {packet && (
         <div className="rise space-y-3 px-6 py-4">
@@ -909,6 +1089,55 @@ function Section({ id, run, now }: { id: CheckGroup; run: Run | null; now: numbe
               </tbody>
             </table>
           </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function CallSection({ run }: { run: Run }) {
+  const c = run.call;
+  const check = run.groups.callback?.checks[0];
+  const live = run.endedAt == null;
+  return (
+    <div className="border-b border-slate-900/10">
+      <div className="flex items-start justify-between gap-3 px-6 pt-4">
+        <div className="min-w-0">
+          <h3 className="flex items-center gap-2 text-sm font-semibold">
+            <Icon name="phone" className="h-4 w-4 text-slate-500" />
+            {GROUPS.callback.title}
+          </h3>
+          <p className="text-xs text-slate-500">{GROUPS.callback.by}</p>
+        </div>
+        {c && <span className={`pop shrink-0 rounded-md px-2 py-0.5 text-xs font-semibold ${CALL[c.status].cls}`}>{CALL[c.status].label}</span>}
+      </div>
+      {!c ? (
+        <p className="px-6 pb-4 pt-3 text-xs text-slate-400">{live ? "The call is placed once the other checks are in." : "Did not run."}</p>
+      ) : c.status === "calling" ? (
+        <p className="flex items-center gap-2 px-6 pb-4 pt-3 text-xs font-medium text-sky-700">
+          <Dots />
+          {live ? `${c.note}. Waiting for the call to end.` : "The run stopped before the call ended."}
+        </p>
+      ) : (
+        <div className="pb-3">
+          {check ? (
+            <ul className="mt-2">
+              <CheckRow check={check} i={0} />
+            </ul>
+          ) : (
+            <p className="rise px-6 pt-2 text-sm text-slate-700">{c.note}</p>
+          )}
+          {c.transcript.length > 0 && (
+            <div className="rise mx-6 mt-1 space-y-1 rounded-lg border border-slate-900/10 bg-white/50 px-4 py-3 text-xs">
+              <p className="font-semibold">Call transcript</p>
+              {c.transcript.map((t, i) => (
+                <p key={i} className="text-slate-700">
+                  <span className="font-semibold text-slate-500">{t.role === "agent" ? "Agent" : "Person"}: </span>
+                  {t.text}
+                </p>
+              ))}
+            </div>
+          )}
         </div>
       )}
     </div>

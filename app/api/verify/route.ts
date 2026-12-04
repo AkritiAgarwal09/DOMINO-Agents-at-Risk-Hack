@@ -10,7 +10,7 @@ const FILE_TYPES = ["application/pdf", "image/png", "image/jpeg", "image/webp", 
 // Streams the agents' steps as they happen (one JSON object per line),
 // then the finished evidence packet.
 export async function POST(req: Request) {
-  const body = (await req.json().catch(() => null)) as { text?: string; file?: { mediaType: string; data: string; name?: string } } | null;
+  const body = (await req.json().catch(() => null)) as { text?: string; file?: { mediaType: string; data: string; name?: string }; call?: boolean } | null;
   if (!body || (!body.text?.trim() && !body.file?.data)) {
     return Response.json({ error: "Send invoice text or a file." }, { status: 400 });
   }
@@ -23,7 +23,7 @@ export async function POST(req: Request) {
     async start(controller) {
       const send = (e: StreamEvent) => controller.enqueue(encoder.encode(JSON.stringify(e) + "\n"));
       try {
-        const packet = await verifyInvoice({ text: body.text?.trim() || undefined, file: body.file }, (step) => send({ type: "step", step }), send);
+        const packet = await verifyInvoice({ text: body.text?.trim() || undefined, file: body.file }, (step) => send({ type: "step", step }), send, { call: body.call === true });
         send({ type: "packet", packet });
       } catch (e) {
         send({ type: "error", message: e instanceof Error ? e.message : String(e) });
