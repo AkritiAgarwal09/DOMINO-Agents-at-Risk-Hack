@@ -1,17 +1,15 @@
 import Anthropic from "@anthropic-ai/sdk";
 import { zodOutputFormat } from "@anthropic-ai/sdk/helpers/zod";
+import { anthropic, MODEL } from "./model";
 import { nycPermitLookup, type PermitQuery } from "./permits";
 import { tavilyEnabled, tavilySearch } from "./search";
 import { InvoiceSchema, type Check, type CheckStatus, type Invoice, type PermitRecord, type Step } from "./types";
 
-export const MODEL = "claude-opus-5-5";
+export { MODEL };
 const MAX_SEARCHES = 6;
 const MAX_TURNS = 12;
 // Each verification brief asks for exactly this many checks.
 const EXPECTED_CHECKS = 5;
-
-let _client: Anthropic | null = null;
-const anthropic = () => (_client ??= new Anthropic());
 
 // Records every step an agent takes, for the live activity feed and for PRISM.
 export class Recorder {
