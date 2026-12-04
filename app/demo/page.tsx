@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode, type RefObject } from "react";
 import { SAMPLES } from "@/lib/samples";
 import { RISK_WEIGHT, type Check, type CheckGroup, type CheckStatus, type Decision, type Invoice, type Packet, type Step, type StreamEvent } from "@/lib/types";
 
@@ -54,6 +54,20 @@ const TOOL_LABEL: Record<string, string> = { web_search: "Web search", nyc_permi
 const STEP_ICON: Record<Step["kind"], IconName> = { llm: "spark", tool: "search", check: "rules", decision: "scale" };
 
 type Tone = "pass" | "flag" | "fail";
+
+// The invoice sheet in the air between its card and the Domino tile: where it
+// starts, its size, and where and how small it ends.
+interface Flight {
+  id: number;
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  tx: number;
+  ty: number;
+  s: number;
+}
+const FLIGHT_MS = 900;
 type NodeState = "idle" | "waiting" | "running" | "done" | "error";
 
 // ---------- Run state ----------
@@ -301,23 +315,57 @@ export default function Home() {
   const [sampleId, setSampleId] = useState<string | null>(SAMPLES[0].id);
   const [file, setFile] = useState<File | null>(null);
   const [run, setRun] = useState<Run | null>(null);
-  // The invoice card folds down once a run starts, so the live feed is in view.
-  const [editing, setEditing] = useState(true);
   const fileRef = useRef<HTMLInputElement>(null);
+  const fileUrl = useMemo(() => (file ? URL.createObjectURL(file) : null), [file]);
+  // The invoice sheet leaves its card and goes into the Domino tile when a run starts.
+  const cardRef = useRef<HTMLDivElement>(null);
+  const sheetRef = useRef<HTMLDivElement>(null);
+  const tileRef = useRef<HTMLSpanElement>(null);
+  const [flight, setFlight] = useState<Flight | null>(null);
+  const [caught, setCaught] = useState(0);
+  const landing = useRef(0);
+  const request = useRef<AbortController | null>(null);
 
   const running = !!run && run.endedAt == null;
   const now = useNow(running);
 
+  // Sends a copy of the invoice sheet from its card into the Domino tile.
+  function launch(id: number) {
+    const from = (sheetRef.current ?? cardRef.current)?.getBoundingClientRect();
+    const to = tileRef.current?.getBoundingClientRect();
+    if (!from || !to) return;
+    const h = Math.max(from.height, 180);
+    const s = Math.min(to.width / from.width, to.height / h);
+    setFlight({ id, x: from.left, y: from.top, w: from.width, h, s, tx: to.left + (to.width - from.width * s) / 2, ty: to.top + (to.height - h * s) / 2 });
+    clearTimeout(landing.current);
+    landing.current = window.setTimeout(() => {
+      setFlight(null);
+      setCaught(id);
+    }, FLIGHT_MS);
+  }
+
+  // Back to the start: the invoice is on the table again and nothing has run.
+  function reset() {
+    request.current?.abort();
+    clearTimeout(landing.current);
+    setFlight(null);
+    setRun(null);
+  }
+
   async function start() {
-    setRun(newRun(Date.now()));
-    setEditing(false);
+    const id = Date.now();
+    request.current?.abort();
+    const ctl = (request.current = new AbortController());
+    launch(id);
+    setRun(newRun(id));
+    // Events from a run that was reset or replaced are dropped.
     const push = (ev: StreamEvent) => {
       const at = Date.now();
-      setRun((r) => r && apply(r, ev, at));
+      setRun((r) => (r?.startedAt === id ? apply(r, ev, at) : r));
     };
     try {
       const body = file ? { file: await readFile(file) } : { text };
-      const res = await fetch("/api/verify", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+      const res = await fetch("/api/verify", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body), signal: ctl.signal });
       if (!res.ok || !res.body) {
         const j = await res.json().catch(() => null);
         throw new Error(j?.error ?? `Request failed (${res.status})`);
@@ -334,15 +382,15 @@ export default function Home() {
         for (const line of lines) if (line.trim()) push(JSON.parse(line) as StreamEvent);
       }
     } catch (e) {
-      push({ type: "error", message: e instanceof Error ? e.message : String(e) });
+      if (!ctl.signal.aborted) push({ type: "error", message: e instanceof Error ? e.message : String(e) });
     } finally {
       const at = Date.now();
-      setRun((r) => (r && r.endedAt == null ? { ...r, endedAt: at, error: r.error ?? "The connection closed before the packet was finished." } : r));
+      setRun((r) => (r?.startedAt === id && r.endedAt == null ? { ...r, endedAt: at, error: r.error ?? "The connection closed before the packet was finished." } : r));
     }
   }
 
-  const scanning = running && !run?.invoice;
-  const folded = !!run && !editing;
+  // Once a run starts the invoice is inside Domino, and its card folds down to one line.
+  const folded = !!run;
   const source = file ? file.name : (SAMPLES.find((s) => s.id === sampleId)?.label ?? "Pasted invoice");
 
   return (
@@ -370,19 +418,19 @@ export default function Home() {
       </header>
 
       <main className="mx-auto max-w-[92rem] space-y-5 px-5 py-5">
-        <Flow run={run} now={now} />
+        <Flow run={flight ? null : run} now={now} tileRef={tileRef} caught={caught} />
 
         <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)]">
           <section className="space-y-5">
-            <div className="panel rounded-2xl p-4">
+            <div ref={cardRef} className="panel rounded-2xl p-4">
               <div className="flex items-center justify-between">
                 <h2 className="min-w-0 truncate text-sm font-semibold text-white">
                   Invoice{folded && <span className="font-normal text-slate-400"> · {source}</span>}
                 </h2>
                 {folded ? (
                   <span className="flex shrink-0 gap-2">
-                    <button type="button" disabled={running} onClick={() => setEditing(true)} className="rounded-lg border border-white/10 px-2.5 py-1 text-xs text-slate-300 hover:border-white/30 disabled:cursor-not-allowed disabled:opacity-50">
-                      Change invoice
+                    <button type="button" onClick={reset} className="rounded-lg border border-white/20 px-2.5 py-1 text-xs font-semibold text-slate-200 hover:border-white/50">
+                      Reset
                     </button>
                     <button type="button" disabled={running} onClick={start} className="rounded-lg border border-sky-400/50 bg-sky-400/10 px-2.5 py-1 text-xs font-semibold text-sky-200 hover:border-sky-300 disabled:cursor-not-allowed disabled:opacity-50">
                       {running ? "Verifying" : "Verify again"}
@@ -414,19 +462,24 @@ export default function Home() {
                   );
                 })}
               </div>
-              <div className={`relative mt-3 overflow-hidden rounded-xl border border-white/10 ${scanning ? "scan" : ""}`}>
-                <textarea
-                  value={file ? `Uploaded file: ${file.name}` : text}
-                  onChange={(e) => {
-                    setText(e.target.value);
-                    setSampleId(null);
-                  }}
-                  disabled={!!file || running}
-                  spellCheck={false}
-                  className={`block w-full resize-none bg-slate-950/60 p-3 font-mono text-xs leading-relaxed text-slate-300 transition-[height] duration-500 focus:outline-none ${folded ? "h-24" : "h-72"}`}
-                  placeholder="Paste invoice text here"
-                />
-              </div>
+              {!folded && (
+                <div ref={sheetRef} className="sheet rise mt-3 overflow-hidden rounded-lg">
+                  {file && fileUrl ? (
+                    <FilePreview file={file} url={fileUrl} />
+                  ) : (
+                    <textarea
+                      value={text}
+                      onChange={(e) => {
+                        setText(e.target.value);
+                        setSampleId(null);
+                      }}
+                      spellCheck={false}
+                      className="block h-72 w-full resize-none bg-transparent p-4 font-mono text-xs leading-relaxed text-slate-800 placeholder:text-slate-400 focus:outline-none"
+                      placeholder="Paste invoice text here"
+                    />
+                  )}
+                </div>
+              )}
               <div className={`mt-3 flex flex-wrap items-center justify-between gap-3 ${folded ? "hidden" : ""}`}>
                 <label className="flex cursor-pointer items-center gap-2 rounded-lg border border-white/10 bg-white/[0.03] px-3 py-2 text-xs text-slate-300 hover:border-white/30">
                   <Icon name="upload" />
@@ -464,13 +517,44 @@ export default function Home() {
           </section>
         </div>
       </main>
+
+      {flight && (
+        <div
+          key={flight.id}
+          aria-hidden
+          className="flight sheet overflow-hidden rounded-lg"
+          style={
+            {
+              width: flight.w,
+              height: flight.h,
+              animationDuration: `${FLIGHT_MS}ms`,
+              "--from": `translate(${flight.x}px, ${flight.y}px) scale(1)`,
+              "--lift": `translate(${flight.x}px, ${flight.y - 20}px) scale(1.03)`,
+              "--to": `translate(${flight.tx}px, ${flight.ty}px) scale(${flight.s})`,
+            } as CSSProperties
+          }
+        >
+          {file && fileUrl && file.type !== "application/pdf" ? (
+            <FilePreview file={file} url={fileUrl} />
+          ) : (
+            <pre className="p-4 font-mono text-xs leading-relaxed text-slate-800">{file ? file.name : text}</pre>
+          )}
+        </div>
+      )}
     </div>
   );
 }
 
+// An uploaded invoice, shown as the document it is.
+function FilePreview({ file, url }: { file: File; url: string }) {
+  if (file.type === "application/pdf") return <iframe src={`${url}#toolbar=0&navpanes=0`} title={file.name} className="block h-72 w-full" />;
+  // eslint-disable-next-line @next/next/no-img-element -- a local object URL, nothing for next/image to optimise
+  return <img src={url} alt={file.name} className="block h-72 w-full object-contain" />;
+}
+
 // ---------- Pipeline strip ----------
 
-function Flow({ run, now }: { run: Run | null; now: number }) {
+function Flow({ run, now, tileRef, caught }: { run: Run | null; now: number; tileRef: RefObject<HTMLSpanElement | null>; caught: number }) {
   const views = Object.fromEntries((Object.keys(NODES) as NodeId[]).map((id) => [id, nodeView(id, run, now)])) as Record<NodeId, NodeView>;
   const live = !!run && run.endedAt == null;
   const total = run ? Math.max(0, (run.endedAt ?? now) - run.startedAt) : 0;
@@ -510,9 +594,19 @@ function Flow({ run, now }: { run: Run | null; now: number }) {
         </ul>
       </div>
 
-      <div className="mt-4 grid items-center gap-3 lg:grid-cols-[minmax(0,1fr)_2rem_minmax(0,1fr)_2rem_minmax(0,1.2fr)_2rem_minmax(0,1fr)] lg:gap-2">
-        {COLUMNS.map((col, i) => (
-          <FlowColumn key={col.join()} wire={i > 0 ? wire(col) : null}>
+      <div className="mt-4 grid items-center gap-3 lg:grid-cols-[auto_2rem_minmax(0,1fr)_2rem_minmax(0,1fr)_2rem_minmax(0,1.2fr)_2rem_minmax(0,1fr)] lg:gap-2">
+        {/* The Domino tile. The invoice goes in here, and the tile rocks when it lands. */}
+        <div className="flex items-center justify-center gap-3 lg:flex-col lg:gap-2 lg:px-2">
+          <span ref={tileRef} className="inline-block">
+            <span key={caught} className="intake" data-caught={caught > 0}>
+              <i />
+              <i />
+            </span>
+          </span>
+          <span className="text-[10px] font-semibold tracking-[0.2em] text-sky-300 uppercase">Domino</span>
+        </div>
+        {COLUMNS.map((col) => (
+          <FlowColumn key={col.join()} wire={wire(col)}>
             {col.map((id) => (
               <FlowNode key={id} id={id} view={views[id]} />
             ))}
