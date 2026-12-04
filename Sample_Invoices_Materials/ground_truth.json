@@ -1,0 +1,700 @@
+[
+  {
+    "file": "Sample_Invoice_01_INV-2026-39256.pdf",
+    "invoice_number": "INV-2026-39256",
+    "po_number": "PO-418289",
+    "vendor": "Northridge Building Supply Co.",
+    "customer": "Meridian Construction Group",
+    "invoice_date": "2026-05-25",
+    "paid_date": "2026-06-04",
+    "payment_method": "Wire Transfer",
+    "payment_ref": "WIR-948749",
+    "line_items": [
+      {
+        "product_id": "OSB-0716-48",
+        "qty": 10,
+        "uom": "SHT",
+        "unit_price": 18.75,
+        "amount": 187.5
+      },
+      {
+        "product_id": "VLV-BAL-075",
+        "qty": 50,
+        "uom": "EA",
+        "unit_price": 17.4,
+        "amount": 870.0
+      },
+      {
+        "product_id": "PLY-0750-CDX",
+        "qty": 100,
+        "uom": "SHT",
+        "unit_price": 52.3,
+        "amount": 5230.0
+      },
+      {
+        "product_id": "FST-SCR-3-5LB",
+        "qty": 2,
+        "uom": "BX",
+        "unit_price": 34.5,
+        "amount": 69.0
+      },
+      {
+        "product_id": "BRK-20A-1P",
+        "qty": 50,
+        "uom": "EA",
+        "unit_price": 11.2,
+        "amount": 560.0
+      },
+      {
+        "product_id": "LBR-2X6-12",
+        "qty": 10,
+        "uom": "EA",
+        "unit_price": 11.45,
+        "amount": 114.5
+      },
+      {
+        "product_id": "LBR-2X4-08",
+        "qty": 50,
+        "uom": "EA",
+        "unit_price": 4.98,
+        "amount": 249.0
+      },
+      {
+        "product_id": "PEX-B-050-100",
+        "qty": 25,
+        "uom": "RL",
+        "unit_price": 39.95,
+        "amount": 998.75
+      },
+      {
+        "product_id": "RFG-SHG-ARCH",
+        "qty": 10,
+        "uom": "BDL",
+        "unit_price": 41.25,
+        "amount": 412.5
+      }
+    ],
+    "subtotal": 8691.25,
+    "freight": 125.0,
+    "tax": 575.8,
+    "total": 9392.05,
+    "balance_due": 0.0
+  },
+  {
+    "file": "Sample_Invoice_02_INV-2026-30379.pdf",
+    "invoice_number": "INV-2026-30379",
+    "po_number": "PO-428221",
+    "vendor": "Granite State Lumber & Millwork",
+    "customer": "Oakline Homebuilders Inc.",
+    "invoice_date": "2026-06-28",
+    "paid_date": "2026-07-09",
+    "payment_method": "ACH",
+    "payment_ref": "ACH-678856",
+    "line_items": [
+      {
+        "product_id": "OSB-0716-48",
+        "qty": 100,
+        "uom": "SHT",
+        "unit_price": 18.75,
+        "amount": 1875.0
+      },
+      {
+        "product_id": "PLY-0750-CDX",
+        "qty": 12,
+        "uom": "SHT",
+        "unit_price": 52.3,
+        "amount": 627.6
+      },
+      {
+        "product_id": "CND-EMT-075",
+        "qty": 2,
+        "uom": "EA",
+        "unit_price": 9.85,
+        "amount": 19.7
+      },
+      {
+        "product_id": "RFG-SHG-ARCH",
+        "qty": 40,
+        "uom": "BDL",
+        "unit_price": 41.25,
+        "amount": 1650.0
+      },
+      {
+        "product_id": "WIR-14-2-250",
+        "qty": 50,
+        "uom": "RL",
+        "unit_price": 89.75,
+        "amount": 4487.5
+      },
+      {
+        "product_id": "VLV-BAL-075",
+        "qty": 4,
+        "uom": "EA",
+        "unit_price": 17.4,
+        "amount": 69.6
+      }
+    ],
+    "subtotal": 8729.4,
+    "freight": 125.0,
+    "tax": 578.32,
+    "total": 9432.72,
+    "balance_due": 0.0
+  },
+  {
+    "file": "Sample_Invoice_03_INV-2026-19116.pdf",
+    "invoice_number": "INV-2026-19116",
+    "po_number": "PO-406006",
+    "vendor": "Pinecrest Plumbing Supply",
+    "customer": "Summit Facilities Management",
+    "invoice_date": "2026-10-27",
+    "paid_date": "2026-11-05",
+    "payment_method": "Check",
+    "payment_ref": "CHE-584714",
+    "line_items": [
+      {
+        "product_id": "RBR-04-20",
+        "qty": 20,
+        "uom": "EA",
+        "unit_price": 13.9,
+        "amount": 278.0
+      },
+      {
+        "product_id": "STL-TUB-4X4",
+        "qty": 5,
+        "uom": "EA",
+        "unit_price": 214.0,
+        "amount": 1070.0
+      },
+      {
+        "product_id": "PLY-0750-CDX",
+        "qty": 20,
+        "uom": "SHT",
+        "unit_price": 52.3,
+        "amount": 1046.0
+      },
+      {
+        "product_id": "RFG-SHG-ARCH",
+        "qty": 20,
+        "uom": "BDL",
+        "unit_price": 41.25,
+        "amount": 825.0
+      },
+      {
+        "product_id": "OSB-0716-48",
+        "qty": 10,
+        "uom": "SHT",
+        "unit_price": 18.75,
+        "amount": 187.5
+      },
+      {
+        "product_id": "CND-EMT-075",
+        "qty": 12,
+        "uom": "EA",
+        "unit_price": 9.85,
+        "amount": 118.2
+      },
+      {
+        "product_id": "STL-ANG-2X2",
+        "qty": 4,
+        "uom": "EA",
+        "unit_price": 68.4,
+        "amount": 273.6
+      },
+      {
+        "product_id": "FST-SCR-3-5LB",
+        "qty": 100,
+        "uom": "BX",
+        "unit_price": 34.5,
+        "amount": 3450.0
+      },
+      {
+        "product_id": "WIR-12-2-250",
+        "qty": 5,
+        "uom": "RL",
+        "unit_price": 128.6,
+        "amount": 643.0
+      }
+    ],
+    "subtotal": 7891.3,
+    "freight": 45.0,
+    "tax": 522.8,
+    "total": 8459.1,
+    "balance_due": 0.0
+  },
+  {
+    "file": "Sample_Invoice_04_INV-2026-52504.pdf",
+    "invoice_number": "INV-2026-52504",
+    "po_number": "PO-407331",
+    "vendor": "Keystone Steel Distributors",
+    "customer": "Atlas Industrial Contractors",
+    "invoice_date": "2026-04-27",
+    "paid_date": "2026-05-21",
+    "payment_method": "Credit Card",
+    "payment_ref": "CRE-249811",
+    "line_items": [
+      {
+        "product_id": "LBR-2X6-12",
+        "qty": 10,
+        "uom": "EA",
+        "unit_price": 11.45,
+        "amount": 114.5
+      },
+      {
+        "product_id": "WIR-12-2-250",
+        "qty": 100,
+        "uom": "RL",
+        "unit_price": 128.6,
+        "amount": 12860.0
+      },
+      {
+        "product_id": "CND-EMT-075",
+        "qty": 20,
+        "uom": "EA",
+        "unit_price": 9.85,
+        "amount": 197.0
+      },
+      {
+        "product_id": "STL-ANG-2X2",
+        "qty": 10,
+        "uom": "EA",
+        "unit_price": 68.4,
+        "amount": 684.0
+      },
+      {
+        "product_id": "PLY-0750-CDX",
+        "qty": 40,
+        "uom": "SHT",
+        "unit_price": 52.3,
+        "amount": 2092.0
+      }
+    ],
+    "subtotal": 15947.5,
+    "freight": 125.0,
+    "tax": 1056.52,
+    "total": 17129.02,
+    "balance_due": 0.0
+  },
+  {
+    "file": "Sample_Invoice_05_INV-2026-44438.pdf",
+    "invoice_number": "INV-2026-44438",
+    "po_number": "PO-497912",
+    "vendor": "Granite State Lumber & Millwork",
+    "customer": "Bluewater Renovations LLC",
+    "invoice_date": "2026-10-19",
+    "paid_date": "2026-11-08",
+    "payment_method": "Credit Card",
+    "payment_ref": "CRE-654816",
+    "line_items": [
+      {
+        "product_id": "BRK-20A-1P",
+        "qty": 2,
+        "uom": "EA",
+        "unit_price": 11.2,
+        "amount": 22.4
+      },
+      {
+        "product_id": "FST-SCR-3-5LB",
+        "qty": 4,
+        "uom": "BX",
+        "unit_price": 34.5,
+        "amount": 138.0
+      },
+      {
+        "product_id": "CND-EMT-075",
+        "qty": 5,
+        "uom": "EA",
+        "unit_price": 9.85,
+        "amount": 49.25
+      },
+      {
+        "product_id": "WIR-14-2-250",
+        "qty": 5,
+        "uom": "RL",
+        "unit_price": 89.75,
+        "amount": 448.75
+      },
+      {
+        "product_id": "RBR-04-20",
+        "qty": 25,
+        "uom": "EA",
+        "unit_price": 13.9,
+        "amount": 347.5
+      },
+      {
+        "product_id": "DRW-0500-48",
+        "qty": 100,
+        "uom": "SHT",
+        "unit_price": 14.2,
+        "amount": 1420.0
+      },
+      {
+        "product_id": "CPR-L-075",
+        "qty": 4,
+        "uom": "EA",
+        "unit_price": 46.9,
+        "amount": 187.6
+      },
+      {
+        "product_id": "LBR-2X6-12",
+        "qty": 25,
+        "uom": "EA",
+        "unit_price": 11.45,
+        "amount": 286.25
+      }
+    ],
+    "subtotal": 2899.75,
+    "freight": 125.0,
+    "tax": 192.11,
+    "total": 3216.86,
+    "balance_due": 0.0
+  },
+  {
+    "file": "Sample_Invoice_06_INV-2026-80381.pdf",
+    "invoice_number": "INV-2026-80381",
+    "po_number": "PO-498419",
+    "vendor": "Pinecrest Plumbing Supply",
+    "customer": "Meridian Construction Group",
+    "invoice_date": "2026-03-04",
+    "paid_date": "2026-03-28",
+    "payment_method": "Wire Transfer",
+    "payment_ref": "WIR-982554",
+    "line_items": [
+      {
+        "product_id": "INS-R13-15",
+        "qty": 40,
+        "uom": "BDL",
+        "unit_price": 48.7,
+        "amount": 1948.0
+      },
+      {
+        "product_id": "WIR-12-2-250",
+        "qty": 2,
+        "uom": "RL",
+        "unit_price": 128.6,
+        "amount": 257.2
+      },
+      {
+        "product_id": "OSB-0716-48",
+        "qty": 12,
+        "uom": "SHT",
+        "unit_price": 18.75,
+        "amount": 225.0
+      },
+      {
+        "product_id": "STL-TUB-4X4",
+        "qty": 50,
+        "uom": "EA",
+        "unit_price": 214.0,
+        "amount": 10700.0
+      },
+      {
+        "product_id": "BRK-20A-1P",
+        "qty": 5,
+        "uom": "EA",
+        "unit_price": 11.2,
+        "amount": 56.0
+      },
+      {
+        "product_id": "CEM-PORT-94",
+        "qty": 50,
+        "uom": "BAG",
+        "unit_price": 16.85,
+        "amount": 842.5
+      }
+    ],
+    "subtotal": 14028.7,
+    "freight": 0,
+    "tax": 929.4,
+    "total": 14958.1,
+    "balance_due": 0.0
+  },
+  {
+    "file": "Sample_Invoice_07_INV-2026-79514.pdf",
+    "invoice_number": "INV-2026-79514",
+    "po_number": "PO-400074",
+    "vendor": "Granite State Lumber & Millwork",
+    "customer": "Summit Facilities Management",
+    "invoice_date": "2026-03-28",
+    "paid_date": "2026-04-17",
+    "payment_method": "Credit Card",
+    "payment_ref": "CRE-676510",
+    "line_items": [
+      {
+        "product_id": "WIR-12-2-250",
+        "qty": 10,
+        "uom": "RL",
+        "unit_price": 128.6,
+        "amount": 1286.0
+      },
+      {
+        "product_id": "CPR-L-075",
+        "qty": 100,
+        "uom": "EA",
+        "unit_price": 46.9,
+        "amount": 4690.0
+      },
+      {
+        "product_id": "LBR-2X4-08",
+        "qty": 4,
+        "uom": "EA",
+        "unit_price": 4.98,
+        "amount": 19.92
+      },
+      {
+        "product_id": "OSB-0716-48",
+        "qty": 4,
+        "uom": "SHT",
+        "unit_price": 18.75,
+        "amount": 75.0
+      },
+      {
+        "product_id": "WIR-14-2-250",
+        "qty": 40,
+        "uom": "RL",
+        "unit_price": 89.75,
+        "amount": 3590.0
+      },
+      {
+        "product_id": "STL-TUB-4X4",
+        "qty": 4,
+        "uom": "EA",
+        "unit_price": 214.0,
+        "amount": 856.0
+      },
+      {
+        "product_id": "RBR-04-20",
+        "qty": 50,
+        "uom": "EA",
+        "unit_price": 13.9,
+        "amount": 695.0
+      },
+      {
+        "product_id": "FST-NL-16D-50",
+        "qty": 5,
+        "uom": "BX",
+        "unit_price": 92.0,
+        "amount": 460.0
+      }
+    ],
+    "subtotal": 11671.92,
+    "freight": 45.0,
+    "tax": 773.26,
+    "total": 12490.18,
+    "balance_due": 0.0
+  },
+  {
+    "file": "Sample_Invoice_08_INV-2026-37760.pdf",
+    "invoice_number": "INV-2026-37760",
+    "po_number": "PO-470686",
+    "vendor": "Keystone Steel Distributors",
+    "customer": "Atlas Industrial Contractors",
+    "invoice_date": "2026-11-11",
+    "paid_date": "2026-11-27",
+    "payment_method": "ACH",
+    "payment_ref": "ACH-842225",
+    "line_items": [
+      {
+        "product_id": "CON-MIX-80",
+        "qty": 10,
+        "uom": "BAG",
+        "unit_price": 6.48,
+        "amount": 64.8
+      },
+      {
+        "product_id": "STL-TUB-4X4",
+        "qty": 4,
+        "uom": "EA",
+        "unit_price": 214.0,
+        "amount": 856.0
+      },
+      {
+        "product_id": "CND-EMT-075",
+        "qty": 20,
+        "uom": "EA",
+        "unit_price": 9.85,
+        "amount": 197.0
+      },
+      {
+        "product_id": "WIR-14-2-250",
+        "qty": 2,
+        "uom": "RL",
+        "unit_price": 89.75,
+        "amount": 179.5
+      },
+      {
+        "product_id": "PVC-SCH40-2",
+        "qty": 100,
+        "uom": "EA",
+        "unit_price": 12.6,
+        "amount": 1260.0
+      },
+      {
+        "product_id": "PEX-B-050-100",
+        "qty": 50,
+        "uom": "RL",
+        "unit_price": 39.95,
+        "amount": 1997.5
+      },
+      {
+        "product_id": "VLV-BAL-075",
+        "qty": 10,
+        "uom": "EA",
+        "unit_price": 17.4,
+        "amount": 174.0
+      },
+      {
+        "product_id": "LBR-2X6-12",
+        "qty": 100,
+        "uom": "EA",
+        "unit_price": 11.45,
+        "amount": 1145.0
+      },
+      {
+        "product_id": "OSB-0716-48",
+        "qty": 10,
+        "uom": "SHT",
+        "unit_price": 18.75,
+        "amount": 187.5
+      }
+    ],
+    "subtotal": 6061.3,
+    "freight": 0,
+    "tax": 401.56,
+    "total": 6462.86,
+    "balance_due": 0.0
+  },
+  {
+    "file": "Sample_Invoice_09_INV-2026-19287.pdf",
+    "invoice_number": "INV-2026-19287",
+    "po_number": "PO-467391",
+    "vendor": "Granite State Lumber & Millwork",
+    "customer": "Meridian Construction Group",
+    "invoice_date": "2026-01-21",
+    "paid_date": "2026-02-03",
+    "payment_method": "Credit Card",
+    "payment_ref": "CRE-299659",
+    "line_items": [
+      {
+        "product_id": "STL-ANG-2X2",
+        "qty": 5,
+        "uom": "EA",
+        "unit_price": 68.4,
+        "amount": 342.0
+      },
+      {
+        "product_id": "RFG-SHG-ARCH",
+        "qty": 100,
+        "uom": "BDL",
+        "unit_price": 41.25,
+        "amount": 4125.0
+      },
+      {
+        "product_id": "CPR-L-075",
+        "qty": 100,
+        "uom": "EA",
+        "unit_price": 46.9,
+        "amount": 4690.0
+      },
+      {
+        "product_id": "CON-MIX-80",
+        "qty": 40,
+        "uom": "BAG",
+        "unit_price": 6.48,
+        "amount": 259.2
+      },
+      {
+        "product_id": "VLV-BAL-075",
+        "qty": 10,
+        "uom": "EA",
+        "unit_price": 17.4,
+        "amount": 174.0
+      }
+    ],
+    "subtotal": 9590.2,
+    "freight": 125.0,
+    "tax": 635.35,
+    "total": 10350.55,
+    "balance_due": 0.0
+  },
+  {
+    "file": "Sample_Invoice_10_INV-2026-63883.pdf",
+    "invoice_number": "INV-2026-63883",
+    "po_number": "PO-461213",
+    "vendor": "Northridge Building Supply Co.",
+    "customer": "Oakline Homebuilders Inc.",
+    "invoice_date": "2026-07-05",
+    "paid_date": "2026-07-21",
+    "payment_method": "Credit Card",
+    "payment_ref": "CRE-947272",
+    "line_items": [
+      {
+        "product_id": "LBR-2X6-12",
+        "qty": 10,
+        "uom": "EA",
+        "unit_price": 11.45,
+        "amount": 114.5
+      },
+      {
+        "product_id": "INS-R13-15",
+        "qty": 50,
+        "uom": "BDL",
+        "unit_price": 48.7,
+        "amount": 2435.0
+      },
+      {
+        "product_id": "OSB-0716-48",
+        "qty": 40,
+        "uom": "SHT",
+        "unit_price": 18.75,
+        "amount": 750.0
+      },
+      {
+        "product_id": "RFG-SHG-ARCH",
+        "qty": 5,
+        "uom": "BDL",
+        "unit_price": 41.25,
+        "amount": 206.25
+      },
+      {
+        "product_id": "CND-EMT-075",
+        "qty": 25,
+        "uom": "EA",
+        "unit_price": 9.85,
+        "amount": 246.25
+      },
+      {
+        "product_id": "WIR-12-2-250",
+        "qty": 5,
+        "uom": "RL",
+        "unit_price": 128.6,
+        "amount": 643.0
+      },
+      {
+        "product_id": "FST-NL-16D-50",
+        "qty": 12,
+        "uom": "BX",
+        "unit_price": 92.0,
+        "amount": 1104.0
+      },
+      {
+        "product_id": "CPR-L-075",
+        "qty": 40,
+        "uom": "EA",
+        "unit_price": 46.9,
+        "amount": 1876.0
+      },
+      {
+        "product_id": "PVC-SCH40-2",
+        "qty": 10,
+        "uom": "EA",
+        "unit_price": 12.6,
+        "amount": 126.0
+      }
+    ],
+    "subtotal": 7501.0,
+    "freight": 0,
+    "tax": 496.94,
+    "total": 7997.94,
+    "balance_due": 0.0
+  }
+]
